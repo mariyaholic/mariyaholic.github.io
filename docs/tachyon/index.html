@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" class="theme-docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Install, configure and use Tachyon, a Windows filename indexer and keyboard launcher.">
+<title>Tachyon documentation | mariyaholic</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/plain.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="site" href="../../index.html">mariyaholic</a>
+  <nav aria-label="Sections"><a href="../" aria-current="page">Docs</a><a href="../../papers/">Papers</a><a href="../../works.html">Portfolio</a></nav>
+</div></header>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Docs</a></li><li><span aria-current="page">Tachyon</span></li></ol></nav>
+
+<div class="page has-toc">
+<main id="main" class="doc">
+<h1>Tachyon</h1>
+<p class="lede">Tachyon is a filename indexer and keyboard launcher for Windows. It keeps its index current from the NTFS change journal with <code>tachyon-idx</code>. It searches substrings with SQLite FTS5 trigrams. Tachyon indexes file names only. The app sends no network traffic unless you turn on update checks.</p>
+<dl class="facts">
+  <dt>Platform</dt><dd>Windows 10 or later (x64)</dd>
+  <dt>Latest release</dt><dd><!--ver:tachyon--><a href="https://github.com/mariyaholic/tachyon/releases">v0.1.0</a><!--/ver--></dd>
+  <dt>Source</dt><dd><a href="https://github.com/mariyaholic/tachyon">mariyaholic/tachyon</a></dd>
+  <dt>License</dt><dd>MIT (app), SIL OFL 1.1 (Archivo Regular font)</dd>
+</dl>
+
+<h2 id="install">Install Tachyon</h2>
+<div class="notice caution" role="note"><span class="label">Caution</span>
+<p>The Tachyon installer has no digital signature. Verify the SHA-256 checksum before you run the file.</p></div>
+<ol class="steps">
+  <li>Download <code>tachyon-&lt;version&gt;-windows-x64-setup.exe</code> and <code>SHA256SUMS.txt</code> from the <a href="https://github.com/mariyaholic/tachyon/releases">latest release</a>.</li>
+  <li>In PowerShell, get the SHA-256 checksum of the installer file:
+<pre><code>Get-FileHash .\tachyon-*-windows-x64-setup.exe -Algorithm SHA256</code></pre></li>
+  <li>Compare the checksum to the value in <code>SHA256SUMS.txt</code>. If the values do not match, do not run the installer.</li>
+  <li>Run the installer. The installer copies Tachyon to <code>%LOCALAPPDATA%\Programs\Tachyon</code> for a per-user install.</li>
+  <li>If Windows SmartScreen shows a warning, select <strong>More info</strong> and then select <strong>Run anyway</strong>.</li>
+</ol>
+<p>If you install Tachyon for all users with the optional NTFS change-journal service, the install path is <code>C:\Program Files\Tachyon</code>.</p>
+<p>A portable zip archive, <code>tachyon-&lt;version&gt;-windows-x64.zip</code>, is also published on the release page.</p>
+
+<h2 id="palette">Open the palette window</h2>
+<p>Open Tachyon from the Start menu. You can also press <kbd>Ctrl+Alt+Space</kbd>. The search palette window opens on the screen.</p>
+<p>You can run Tachyon from a command line with these flags:</p>
+<div class="table-wrap"><table>
+  <caption>Command-line flags</caption>
+  <thead><tr><th scope="col">Flag</th><th scope="col">Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>--background</code></td><td>Starts Tachyon in the background. The command <code>tachyon autostart enable</code> uses this flag.</td></tr>
+    <tr><td><code>--in &lt;DIR&gt;</code></td><td>Scopes search results to the specified folder.</td></tr>
+    <tr><td><code>--uri &lt;URI&gt;</code></td><td>Opens Tachyon to handle a <code>search-ms:</code> or <code>tachyon:</code> URI.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="search">Search and rank results</h2>
+<p>Type search terms in the palette window. Searches fold character case and accent marks.</p>
+<p>You can use these search operators:</p>
+<div class="table-wrap"><table>
+  <caption>Search operators</caption>
+  <thead><tr><th scope="col">Operator</th><th scope="col">Example</th><th scope="col">Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>word</code></td><td><code>report</code></td><td>Matches files that contain the word.</td></tr>
+    <tr><td><code>"exact phrase"</code></td><td><code>"annual report"</code></td><td>Matches files that contain the exact phrase.</td></tr>
+    <tr><td><code>-word</code></td><td><code>-draft</code></td><td>Excludes files that contain the word.</td></tr>
+    <tr><td><code>-"phrase"</code></td><td><code>-"old draft"</code></td><td>Excludes files that contain the phrase.</td></tr>
+    <tr><td><code>ext:&lt;list&gt;</code></td><td><code>ext:pdf;docx</code></td><td>Filters files by file extension.</td></tr>
+    <tr><td><code>kind:&lt;type&gt;</code></td><td><code>kind:file</code>, <code>kind:dir</code></td><td>Filters results to files or directories.</td></tr>
+    <tr><td><code>hidden:&lt;yes|no&gt;</code></td><td><code>hidden:yes</code></td><td>Includes hidden files in results.</td></tr>
+    <tr><td>Path fragment</td><td><code>src\main</code></td><td>Matches path segments with slashes or backslashes.</td></tr>
+    <tr><td><code>size:&lt;filter&gt;</code></td><td><code>size:&gt;100mb</code>, <code>size:&lt;1kb</code>, <code>size:10mb..1gb</code></td><td>Filters by file size in base 1024 units.</td></tr>
+    <tr><td><code>dm:&lt;filter&gt;</code></td><td><code>dm:today</code>, <code>dm:week</code>, <code>dm:month</code>, <code>dm:2026-10</code>, <code>dm:&gt;2026-10-01</code></td><td>Filters by date modified.</td></tr>
+  </tbody>
+</table></div>
+<p>Tachyon ranks search results in a deterministic order. The ranking order uses these factors:</p>
+<ol class="steps">
+  <li>Per-query pins saved in <code>tachyon-ui.sqlite</code>.</li>
+  <li>The match tier of the result.</li>
+  <li>The program boost score.</li>
+  <li>The launch frequency of the file.</li>
+  <li>Shorter path lengths.</li>
+  <li>The file modified time.</li>
+</ol>
+<p>To inspect why a file matched and how Tachyon ranked it, run this command in a terminal:</p>
+<pre><code>tachyon why &lt;path&gt;</code></pre>
+
+<h2 id="themes">Select a theme</h2>
+<p>Tachyon provides five theme families: <code>uika</code>, <code>tachyon</code>, <code>astra</code>, <code>pine</code>, and <code>midnight</code>. Each family supports three faces: <code>system</code>, <code>dark</code>, or <code>light</code>.</p>
+<p>Tachyon renders text with an embedded copy of Archivo Regular, licensed under the SIL Open Font License 1.1.</p>
+<p>To set the theme, edit <code>tachyon.toml</code>:</p>
+<pre><code>[theme]
+family = "tachyon"
+face = "dark"</code></pre>
+
+<h2 id="integrations">Turn on optional Windows integrations</h2>
+<p>All Windows integrations are off by default. You can control each integration with the command-line tool or in <code>tachyon.toml</code>.</p>
+<p>To change an integration state with the command-line tool, use this syntax:</p>
+<pre><code>tachyon integration &lt;target&gt; enable|disable|status</code></pre>
+<p>Tachyon supports three integration targets:</p>
+<div class="table-wrap"><table>
+  <caption>Integration targets</caption>
+  <thead><tr><th scope="col">Target</th><th scope="col">Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>context-menu</code></td><td>Adds <strong>Search with Tachyon</strong> to Explorer right-click menus for folders, backgrounds, and drives in <code>HKCU</code>.</td></tr>
+    <tr><td><code>default-app</code></td><td>Registers Tachyon in per-user Windows Default Apps for <code>search-ms:</code> and <code>tachyon:</code> URIs.</td></tr>
+    <tr><td><code>win-search</code></td><td>Intercepts <kbd>Win+S</kbd> and <kbd>Win+F</kbd> with a low-level keyboard hook. Leaves <kbd>Win+Shift+S</kbd> and other combinations unchanged.</td></tr>
+  </tbody>
+</table></div>
+<p>You can also configure integrations in <code>tachyon.toml</code>:</p>
+<pre><code>[integration]
+context_menu = false
+default_app = false
+win_search = false</code></pre>
+
+<h2 id="updates">Check for updates</h2>
+<p>Automatic update checks are off by default (<code>update_check = "off"</code>).</p>
+<p>To check for updates manually, run this command:</p>
+<pre><code>tachyon update</code></pre>
+<p>To hide a version notice, run this command:</p>
+<pre><code>tachyon update --dismiss</code></pre>
+<p>To turn on weekly update checks, set <code>update_check = "weekly"</code> in <code>tachyon.toml</code>.</p>
+<p>An update check sends one HTTPS <code>HEAD</code> request to <code>https://github.com/mariyaholic/tachyon/releases/latest</code>. Redirects are disabled, and the response body is 0 bytes. Tachyon performs zero background polling. If a request fails, Tachyon waits 24 hours before it tries again.</p>
+
+<h2 id="build">Build from source</h2>
+<p>Requirements: Windows and Rust 1.85 or later.</p>
+<pre><code>cargo build --release
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace</code></pre>
+
+<h2 id="reference">Reference</h2>
+<ul>
+  <li>Source repository: <a href="https://github.com/mariyaholic/tachyon">mariyaholic/tachyon</a></li>
+  <li>Releases and packages: <a href="https://github.com/mariyaholic/tachyon/releases">GitHub Releases</a></li>
+  <li>License: MIT license for application code; SIL Open Font License 1.1 for Archivo Regular.</li>
+</ul>
+<p class="meta">Last checked 22 November 2026 against the source repository. The commands are from the source. This page does not claim that they ran on every system.</p>
+</main>
+
+<nav class="toc" aria-labelledby="toc-h"><h2 id="toc-h">On this page</h2><ol>
+  <li><a href="#install">Install</a></li>
+  <li><a href="#palette">Palette window</a></li>
+  <li><a href="#search">Search and ranking</a></li>
+  <li><a href="#themes">Themes</a></li>
+  <li><a href="#integrations">Integrations</a></li>
+  <li><a href="#updates">Updates</a></li>
+  <li><a href="#build">Build from source</a></li>
+  <li><a href="#reference">Reference</a></li>
+</ol></nav>
+</div>
+
+<footer class="foot"><span>mariyaholic · Documentation</span><span><a href="../../sitemap.html">Index</a> · <a href="../../colophon.html">Colophon</a></span></footer>
+</body>
+</html>
