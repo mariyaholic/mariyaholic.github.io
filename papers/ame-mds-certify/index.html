@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" class="theme-paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean 4 | mariyaholic</title>
+<meta name="description" content="Preprint. We certify the finite Pauli label tableaux that belong to five absolutely maximally entangled state constructions: AME(12,5), AME(17,11), AME(18,11), AME(17,13) and AME(18,13) (arXiv:2608.05781v2). In the Lean 4.35.0 package, we prove the Hermitian identity and the MDS distance for three systematic generators over 𝔽25, 𝔽121 and 𝔽169.">
+<link rel="canonical" href="https://mariyaholic.github.io/papers/ame-mds-certify/">
+<!-- Google Scholar inclusion guidelines: highwire-style citation_* tags -->
+<meta name="citation_title" content="Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean 4">
+<meta name="citation_author" content="mariyaholic">
+<meta name="citation_publication_date" content="2026/11/24">
+<meta name="citation_publisher" content="Zenodo">
+<meta name="citation_language" content="en">
+<meta name="citation_keywords" content="absolutely maximally entangled states; stabilizer codes; Hermitian self-duality; maximum distance separable codes; Lean 4">
+<meta name="citation_abstract_html_url" content="https://mariyaholic.github.io/papers/ame-mds-certify/">
+<meta name="citation_doi" content="10.5281/zenodo.24548456">
+<!-- Click counter (tools/click-counter/). An empty value turns counting off. -->
+<meta name="click-endpoint" content="https://paper-clicks.guimauveqt.workers.dev">
+<script src="../../js/track.js" defer></script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/plain.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "headline": "Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean 4",
+  "name": "Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean 4",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "mariyaholic",
+      "url": "https://mariyaholic.github.io/"
+    }
+  ],
+  "datePublished": "2026-11-24",
+  "inLanguage": "en",
+  "keywords": [
+    "absolutely maximally entangled states",
+    "stabilizer codes",
+    "Hermitian self-duality",
+    "maximum distance separable codes",
+    "Lean 4"
+  ],
+  "about": "Pauli tableaux for AME(12,5), AME(17,11), AME(18,11), AME(17,13) and AME(18,13)",
+  "url": "https://mariyaholic.github.io/papers/ame-mds-certify/",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "DOI",
+    "value": "10.5281/zenodo.24548456"
+  },
+  "sameAs": "https://doi.org/10.5281/zenodo.24548456"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="site" href="../../index.html">mariyaholic</a>
+  <nav aria-label="Sections"><a href="../../docs/">Docs</a><a href="../" aria-current="page">Papers</a><a href="../../works.html">Portfolio</a></nav>
+</div></header>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Papers</a></li><li><span aria-current="page">AME stabilizer tableaux</span></li></ol></nav>
+
+<div class="page">
+<main id="main" class="doc">
+<p class="meta">Preprint · 24 November 2026</p>
+<h1 class="paper-title">Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean&nbsp;4</h1>
+<p class="authors">mariyaholic</p>
+<p class="meta">MSC 2020: 81P45, 68V20 (primary); 94B05, 81P40 (secondary)</p>
+
+<ul class="actions" aria-label="Files and links">
+  <li><a class="btn primary" href="https://doi.org/10.5281/zenodo.24548456" data-track="ame-mds-certify/zenodo">Zenodo record and PDF (DOI)</a></li>
+  <li><a class="btn" href="#cite">Cite</a></li>
+</ul>
+<p class="meta">Clicks on the Zenodo link are counted without cookies. Browsers that send Global Privacy Control or Do Not Track are not counted.</p>
+
+<h2 id="summary">Abstract</h2>
+<div class="abstract">
+<p>We certify the finite Pauli label tableaux that belong to five absolutely maximally entangled state constructions: AME(12,5), AME(17,11), AME(18,11), AME(17,13) and AME(18,13) (arXiv:2608.05781v2). In the Lean&nbsp;4.35.0 package, we prove the Hermitian identity and the MDS distance for three systematic generators over 𝔽<sub>25</sub>, 𝔽<sub>121</sub> and 𝔽<sub>169</sub>.</p>
+<p>For the two length-18 codes, Hermitian recovery reduces the check to minors of order at most four. Simultaneous translations by (ℤ/3ℤ)<sup>2</sup> leave 14 row representatives at order four, each with 126 column selections. Cramer’s rule shows that minors with nonzero determinants have trivial left and right kernels. In <code>all_five_ame_2026</code>, we prove joint existence of the three even tableaux and their two specified one-party projections, including commutation, label cardinality, distance and full half-party projections. The lift from the tableaux to complex state vectors in a Hilbert space, and to their reduced density matrices, remains open.</p>
+</div>
+
+<h2 id="verification">Verification</h2>
+<ul>
+  <li>Lean 4.35.0, no external packages and no trust overrides.</li>
+</ul>
+
+<h2 id="ai">Author contributions and AI disclosure</h2>
+<p>mariyaholic designed and directed the Lean 4.35.0 formalization, the Python verification scripts and the manuscript with assistance from AI coding and auditing models (Gemini 4 Neon, GPT-6.2 Astra, and GPT-6.1 Terra). Every definition and theorem in AmeMdsCertify is checked from scratch in Lean 4.35.0 without external packages or trust overrides. Readers can reproduce the independent checks with the bundled Python scripts.</p>
+
+<h2 id="cite">Cite</h2>
+<div class="cite">
+<p><strong>Text</strong></p>
+<pre><code>mariyaholic (2026). Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in Lean 4 [Preprint]. Zenodo. https://doi.org/10.5281/zenodo.24548456</code></pre>
+<p><strong>BibTeX</strong></p>
+<pre><code>@misc{mariyaholic2026ame,
+  author    = {mariyaholic},
+  title     = {Formal Certification of Five 2026 Absolutely Maximally Entangled Stabilizer Tableaux in {Lean} 4},
+  year      = {2026},
+  month     = nov,
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24548456},
+  url       = {https://doi.org/10.5281/zenodo.24548456},
+  note      = {Preprint}
+}</code></pre>
+</div>
+
+<h2 id="details">Details</h2>
+<dl class="facts">
+  <dt>Type</dt><dd>Preprint</dd>
+  <dt>Published</dt><dd>24 November 2026</dd>
+  <dt>Keywords</dt><dd>absolutely maximally entangled states, stabilizer codes, Hermitian self-duality, maximum distance separable codes, Lean 4</dd>
+  <dt>DOI</dt><dd><a href="https://doi.org/10.5281/zenodo.24548456">10.5281/zenodo.24548456</a></dd>
+</dl>
+</main>
+</div>
+
+<footer class="foot"><span>mariyaholic · Papers</span><span><a href="../../sitemap.html">Index</a> · <a href="../../colophon.html">Colophon</a></span></footer>
+</body>
+</html>
