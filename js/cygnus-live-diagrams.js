@@ -1,4 +1,12 @@
 import {createLiveEngine, parseDeepLink, formatDeepLink} from './cygnus-live-engine.js';
+import {
+  createAnimLoop,
+  createAstrolabeFSM,
+  createTransitFSM,
+  createBusFSM,
+  createPunchCardFSM,
+  createTelemetryFSM,
+} from './cygnus-live-anim.js';
 
 const OUTCOMES = {
   T0: ['0', 't0'],
@@ -9,8 +17,8 @@ const OUTCOMES = {
   incomplete: ['–', 'inc'],
 };
 const STAGES = [['fetch', 'FETCH'], ['screen', 'SCREEN'], ['null', 'NULL'], ['t2_vet', 'T2 VET'], ['deliver', 'DELIVER']];
-const TOKENS = ['bg', 'well', 'grid', 'amber', 'mint', 'ink', 'muted', 't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
-const TAU = 2 * Math.PI;
+const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', 'ink', 'muted',
+  't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
 const PAGE_SIZE = 12;
 
 function node(tag, attrs = {}, label) {
@@ -100,6 +108,7 @@ function runId(run) { return run?.run ?? run; }
 function batchId(batch) { return batch?.cycle ?? batch; }
 function targetId(target) { return target?.slug ?? target; }
 function targetName(target) { return target.name || target.slug; }
+function cellKey(target) { return target ? `${target.batch}/${target.slug}` : null; }
 
 function outcome(target) {
   if (/^(?:closed|reject)(?:$|[ _-])/i.test(target.disposition || '')) return 'closed';
@@ -112,6 +121,19 @@ function outcome(target) {
 function targetLabel(target) {
   const id = target.tic == null ? target.slug : `TIC ${target.tic}`;
   return `${targetName(target)} · ${id} · ${target.tier || 'Tier unavailable'} · ${target.disposition || 'Disposition unavailable'}`;
+}
+
+function formatPpm(value) {
+  if (!Number.isFinite(value)) return null;
+  if (Number.isInteger(value)) return value.toLocaleString('en-US');
+  return Math.abs(value) >= 100 ? Math.round(value).toLocaleString('en-US') : Number(value.toFixed(1)).toString();
+}
+
+function coordinates(target) {
+  if (!Number.isFinite(target?.ra_deg) || !Number.isFinite(target?.dec_deg)) return 'Coordinates unavailable';
+  const ra = Number(target.ra_deg.toFixed(3));
+  const dec = Number(target.dec_deg.toFixed(3));
+  return `RA ${ra}° · Dec ${dec}° · ${target.frame || 'ICRS'} ${target.epoch || 'J2015.5'}`;
 }
 
 function safeUrl(value, base) {
@@ -133,8 +155,77 @@ function workerTarget(worker, target) {
   return [target.slug, target.name, String(target.tic), `TIC ${target.tic}`].includes(worker?.target);
 }
 
+function bindCanvasPointer(plate, well, fsm, view, {hover, select} = {}) {
+  let gesture = null;
+  let suppressClick = false;
+  let suppressTimer = null;
+  const options = {signal: view.events.signal};
+  const relative = event => {
+    const {left, top} = plate.getBoundingClientRect();
+    return [event.clientX - left, event.clientY - top];
+  };
+  function clearSuppressTimer() {
+    if (suppressTimer !== null) window.clearTimeout(suppressTimer);
+    suppressTimer = null;
+  }
+  view.events.signal.addEventListener('abort', clearSuppressTimer, {once: true});
+  plate.addEventListener('pointerdown', event => {
+    if (gesture || event.isPrimary === false || event.button !== 0) return;
+    const [x, y] = relative(event);
+    gesture = {id: event.pointerId, x, y, dragged: false};
+    clearSuppressTimer();
+    suppressClick = false;
+    fsm.pointerDown(x, y);
+    try {
+      plate.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Synthetic or released pointers may reject capture; window listeners still release cleanly.
+    }
+    view.requestPaint();
+  }, options);
+  plate.addEventListener('pointermove', event => {
+    const [x, y] = relative(event);
+    if (!gesture) {
+      hover?.(x, y);
+      return;
+    }
+    if (event.pointerId !== gesture.id) return;
+    if (!gesture.dragged && Math.hypot(x - gesture.x, y - gesture.y) < 4) return;
+    gesture.dragged = true;
+    well.setAttribute('data-dragging', '');
+    hover?.();
+    fsm.pointerMove(x, y);
+    view.requestPaint();
+  }, options);
+  function release(event) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    suppressClick = gesture.dragged || event.type !== 'pointerup';
+    clearSuppressTimer();
+    if (suppressClick) {
+      suppressTimer = window.setTimeout(() => {
+        suppressTimer = null;
+        suppressClick = false;
+      }, 0);
+    }
+    gesture = null;
+    well.removeAttribute('data-dragging');
+    fsm.pointerUp();
+    view.requestPaint();
+  }
+  window.addEventListener('pointerup', release, options);
+  window.addEventListener('pointercancel', release, options);
+  plate.addEventListener('lostpointercapture', release, options);
+  plate.addEventListener('pointerleave', () => hover?.(), options);
+  if (select) plate.addEventListener('click', event => {
+    clearSuppressTimer();
+    if (!suppressClick) select(...relative(event));
+    suppressClick = false;
+  }, options);
+}
+
 function createPunchCard(view, fullUrl) {
-  const {compact, root} = view;
+  const {compact} = view;
+  const fsm = createPunchCardFSM();
   const [el, head] = compact ? [node('div'), null] : panel('Batch Punch Card');
   const well = node('div', {class: 'cl-surface cl-card'});
   const layer = canvas(true);
@@ -151,11 +242,54 @@ function createPunchCard(view, fullUrl) {
   scroll.append(grid);
   well.append(layer, scroll);
   el.append(well, preview);
-  scroll.addEventListener('scroll', () => view.requestPaint(), {passive: true});
+  scroll.addEventListener('scroll', () => {
+    invalidate();
+    view.requestPaint();
+  }, {passive: true, signal: view.events.signal});
   const cellTargets = new WeakMap();
   const empty = node('p', {}, 'Waiting for recorded targets.');
   let columns = [];
   let revealed = null;
+  let geometry;
+  let cycle;
+  let run;
+  let replay;
+
+  function invalidate() { geometry = null; }
+
+  grid.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
+    const from = event.target;
+    if (!from.matches('.cl-punch-cell, .cl-batch-button')) return;
+    const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
+    const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
+    let next;
+    if (compact) {
+      const cells = Array.from(grid.children);
+      const index = cells.indexOf(from);
+      const rowSize = Math.max(1, Math.floor(grid.clientWidth / (from.getBoundingClientRect().width || 1)));
+      next = cells[index + dx + dy * rowSize];
+    } else {
+      const header = from.matches('.cl-batch-button');
+      const column = header ? from.parentElement : from.parentElement.parentElement;
+      const col = Array.from(grid.children).indexOf(column);
+      const row = header ? 0 : Array.from(from.parentElement.children).indexOf(from) + 1;
+      const adjacent = grid.children[col + dx];
+      if (adjacent) {
+        const [head, cells] = adjacent.children;
+        const destination = row + dy;
+        if (destination === 0) next = head;
+        else if (destination > 0) next = cells.children[dx ?
+          Math.min(destination - 1, cells.children.length - 1) : destination - 1];
+      }
+    }
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  }, {signal: view.events.signal});
 
   function makeCell() {
     const cell = compact && fullUrl ? node('a', {class: 'cl-punch-cell cl-glyph'}) :
@@ -179,17 +313,27 @@ function createPunchCard(view, fullUrl) {
       });
       cell.href = url.href;
     } else {
-      cell.setAttribute('aria-pressed', String(view.pinned?.slug === target.slug));
+      cell.setAttribute('aria-pressed', String(cellKey(view.pinned) === cellKey(target)));
     }
   }
 
   function update(model) {
+    invalidate();
+    const selectedBatch = batchId(view.state.activeBatch);
+    const isReplay = !isLive(view.state);
+    const activeCycle = selectedBatch || model.columns.at(-1)?.cycle || null;
+    const activeRun = runId(view.state.activeRun);
+    if (activeCycle !== cycle || activeRun !== run || isReplay !== replay) {
+      fsm.onBatchChange(activeCycle, isReplay);
+      cycle = activeCycle;
+      run = activeRun;
+      replay = isReplay;
+    }
     if (compact) {
-      keyed(grid, model.targets, targetId, makeCell, updateCell);
-      columns = [];
+      keyed(grid, model.targets, cellKey, makeCell, updateCell);
+      columns = [Array.from(grid.children)];
     } else {
-      columns = model.columns;
-      keyed(grid, columns, col => col.cycle, () => {
+      keyed(grid, model.columns, col => col.cycle, () => {
         const col = node('div', {class: 'cl-punch-column'});
         const header = button('', () => {
           const cycle = col.dataset.key;
@@ -202,14 +346,16 @@ function createPunchCard(view, fullUrl) {
         header.textContent = String(index + 1).padStart(2, '0');
         header.title = entry.cycle;
         header.setAttribute('aria-label', `Batch ${index + 1} · ${entry.cycle}`);
-        header.setAttribute('aria-pressed', String(entry.cycle === batchId(view.state.activeBatch)));
-        keyed(cells, entry.targets, targetId, makeCell, updateCell);
+        header.setAttribute('aria-pressed', String(entry.cycle === selectedBatch));
+        header.dataset.current = String(entry.cycle === activeCycle);
+        keyed(cells, entry.targets, cellKey, makeCell, updateCell);
       });
+      columns = Array.from(grid.children, col => Array.from(col.lastElementChild.children));
     }
     if (grid.childElementCount) empty.remove();
     else if (!empty.parentNode) scroll.append(empty);
     const selected = view.pinned;
-    const id = selected ? `${selected.batch}/${selected.slug}` : null;
+    const id = cellKey(selected);
     if (!compact && selected && id !== revealed) {
       const cell = grid.querySelector('.cl-punch-cell[aria-pressed="true"]');
       if (cell) {
@@ -224,52 +370,90 @@ function createPunchCard(view, fullUrl) {
     revealed = id;
   }
 
-  function paint(colors, current) {
+  function updatePreview(current, hoveredCell) {
     preview.textContent = current ? targetLabel(current) :
-      (compact ? 'Select a target to open it in the observatory.' : 'Focus or hover a cell to preview. Select it to pin.');
-    const p = surface(layer);
-    if (!p) return;
-    well.setAttribute('data-drawn', '');
-    fill(p, 0, 0, p.width, p.height, colors.bg);
-    const right = p.bounds.left + scroll.clientWidth;
-    const bottom = p.bounds.top + scroll.clientHeight;
-    const visible = rect => rect.right > p.bounds.left && rect.left < right &&
-      rect.bottom > p.bounds.top && rect.top < bottom;
-    if (!compact) {
-      const maxRows = Math.max(0, ...columns.map(col => col.targets.length));
-      for (const col of grid.children) {
-        const header = col.firstElementChild.getBoundingClientRect();
-        if (header.right <= p.bounds.left || header.left >= right) continue;
-        const x = header.left - p.bounds.left;
-        const top = header.bottom - p.bounds.top;
-        for (let row = 0; row < maxRows; row++) {
-          const y = top + row * header.height;
-          if (y + header.height < 0 || y >= scroll.clientHeight) continue;
-          fill(p, x + header.width - 1, y, 1, header.height, colors.grid);
-          fill(p, x, y + header.height - 1, header.width, 1, colors.grid);
-        }
+      (compact ? 'Select a target to open it in the observatory.' : 'Hover or focus to preview. Select to pin.');
+    fsm.setHoverCell(cellKey(hoveredCell));
+    fsm.setPinnedCell(cellKey(view.pinned));
+  }
+
+  function measure(p) {
+    const {left, top} = p.bounds;
+    const local = el => {
+      const r = el.getBoundingClientRect();
+      return {x: r.left - left, y: r.top - top, width: r.width, height: r.height};
+    };
+    const headers = compact ? [] : Array.from(grid.children, col => ({
+      ...local(col.firstElementChild), active: col.dataset.key === cycle,
+    }));
+    const cells = [];
+    for (const [colIndex, column] of columns.entries()) {
+      const header = headers[colIndex];
+      if (header && (header.x + header.width <= 0 || header.x >= scroll.clientWidth)) continue;
+      for (const [rowIndex, cell] of column.entries()) {
+        const rect = local(cell);
+        if (rect.x + rect.width <= 0 || rect.x >= scroll.clientWidth ||
+            rect.y + rect.height <= 0 || rect.y >= scroll.clientHeight) continue;
+        const target = cellTargets.get(cell);
+        cells.push({...rect, colIndex, rowIndex, key: cellKey(target), active: target.batch === cycle,
+          outcome: cell.dataset.outcome});
       }
     }
-    for (const cell of grid.querySelectorAll('.cl-punch-cell')) {
-      const rect = cell.getBoundingClientRect();
-      if (!visible(rect)) continue;
-      const [glyph, color] = OUTCOMES[cell.dataset.outcome];
-      const x = rect.left - p.bounds.left;
-      const y = rect.top - p.bounds.top;
-      const active = cellTargets.get(cell)?.slug === current?.slug;
-      fill(p, x + 2, y + 2, rect.width - 4, rect.height - 4, active ? colors[color] : colors.well);
-      fill(p, x + 2, y + rect.height - 4, rect.width - 4, 2, colors[color]);
-      text(p, glyph, x + rect.width / 2, y + rect.height / 2, 12,
-        active ? colors.bg : colors[color], colors.font, 'center');
+    return {headers, cells};
+  }
+
+  function paint(colors) {
+    const p = surface(layer);
+    if (!p) return;
+    if (!well.hasAttribute('data-drawn')) well.setAttribute('data-drawn', '');
+    const {ctx} = p;
+    geometry ??= measure(p);
+    fill(p, 0, 0, p.width, p.height, colors.well);
+    for (const {x, y, width, height, active} of geometry.headers) {
+      if (height <= 0 || x + width <= 0 || x >= p.width) continue;
+      const top = Math.max(0, y + height);
+      if (active) {
+        ctx.globalAlpha = .07;
+        fill(p, x, top, width, p.height - top, colors.mint);
+        ctx.globalAlpha = 1;
+        fill(p, x, top, width, 1, colors.mint);
+      }
+      for (let row = top; row < p.height; row += height) {
+        fill(p, x + width - 1, row, 1, height, colors.grid);
+        fill(p, x, row + height - 1, width, 1, colors.grid);
+      }
+    }
+    const {hoverCell, pinnedCell} = fsm.getState();
+    for (const {x, y, width, height, colIndex, rowIndex, key, active, outcome} of geometry.cells) {
+      const [glyph, color] = OUTCOMES[outcome];
+      const {glow, wave, pulse} = fsm.getCellEffect(colIndex, rowIndex, key, active);
+      const ink = colors[color];
+      ctx.globalAlpha = .10 + .5 * glow;
+      fill(p, x + 2, y + 2, width - 4, height - 4, ink);
+      ctx.globalAlpha = .45 + .55 * Math.max(wave, pulse);
+      fill(p, x + 3, y + height - 4, width - 6, 1, ink);
+      ctx.globalAlpha = 1;
+      text(p, glyph, x + width / 2, y + height / 2, 12, ink, colors.font, 'center');
+      if (key === hoverCell || key === pinnedCell) {
+        ctx.globalAlpha = glow;
+        for (const [left, direction] of [[x + 2, 1], [x + width - 3, -1]]) {
+          fill(p, left + Math.min(0, direction * 4), y + 2, 5, 1, colors.ink);
+          fill(p, left + Math.min(0, direction * 4), y + height - 3, 5, 1, colors.ink);
+          fill(p, left, y + 2, 1, 4, colors.ink);
+          fill(p, left, y + height - 6, 1, 4, colors.ink);
+        }
+        ctx.globalAlpha = 1;
+      }
     }
   }
 
-  return {el, surface: well, update, paint};
+  return {el, surface: well, fsm, update, updatePreview, invalidate, paint};
 }
 
 function createBus(view) {
+  const fsm = createBusFSM();
   const [el, head] = panel('ASCII Instrument Bus');
-  const clear = button('Clear worker filter', () => view.navigate(() => view.engine.filterWorker(null)));
+  const clear = button('Clear lane filter', () => view.navigate(() => view.engine.filterWorker(null)));
   head.append(clear);
   const well = node('div', {class: 'cl-surface cl-bus'});
   const layer = canvas(true);
@@ -279,13 +463,17 @@ function createBus(view) {
   grid.append(node('span', {}, 'LANE'), ...STAGES.map(([, name]) => node('span', {}, name)));
   well.append(layer, grid, lanes);
   el.append(well, empty);
-  const dots = canvas();
-  let dotsKey = '';
+  let geometry;
 
-  function update(model) {
+  function invalidate() { geometry = null; }
+
+  function update(model, batchCount) {
+    invalidate();
+    const selectedLane = view.state.selectedWorkerLane;
     empty.hidden = model.workers.length > 0;
-    clear.hidden = view.state.selectedWorkerLane == null;
-    keyed(lanes, model.workers, worker => worker.lane, worker => {
+    clear.hidden = selectedLane == null;
+    fsm.updateWorkers(model.workers, selectedLane, batchCount);
+    keyed(lanes, model.workers, worker => worker.lane, () => {
       const row = button('', () => {
         const lane = Number(row.dataset.key);
         view.navigate(() => view.engine.filterWorker(view.state.selectedWorkerLane === lane ? null : lane));
@@ -298,7 +486,7 @@ function createBus(view) {
       const stage = STAGES.findIndex(([id]) => id === worker.stage);
       const label = stage < 0 ? (worker.stage === 'idle' ? 'IDLE' : 'Stage unavailable') : STAGES[stage][1];
       row.setAttribute('aria-label', `Lane ${worker.lane} · ${label}${worker.target ? ' · ' + worker.target : ''}`);
-      row.setAttribute('aria-pressed', String(view.state.selectedWorkerLane === worker.lane));
+      row.setAttribute('aria-pressed', String(selectedLane === worker.lane));
       const [title, ...registers] = row.children;
       title.firstElementChild.textContent = `L${String(worker.lane).padStart(2, '0')} ${label}`;
       title.lastElementChild.textContent = worker.target || '';
@@ -309,77 +497,61 @@ function createBus(view) {
   function paint(colors) {
     const p = surface(layer);
     if (!p) return;
-    well.setAttribute('data-drawn', '');
-    const {ctx, bounds, width, height, sx, sy} = p;
-    const key = [layer.width, layer.height, sx, sy, colors.bg, colors.mint].join('|');
-    if (key !== dotsKey) {
-      dots.width = layer.width;
-      dots.height = layer.height;
-      const offscreen = dots.getContext('2d');
-      offscreen.setTransform(sx, 0, 0, sy, 0, 0);
-      fill({ctx: offscreen, sx, sy}, 0, 0, width, height, colors.bg);
-      offscreen.globalAlpha = .22;
-      for (let y = 4; y < height; y += 6) {
-        for (let x = 4; x < width; x += 6) fill({ctx: offscreen, sx, sy}, x, y, 1, 1, colors.mint);
-      }
-      dotsKey = key;
-    }
-    ctx.drawImage(dots, 0, 0, width, height);
-    for (const lane of lanes.children) {
-      const r = lane.getBoundingClientRect();
-      const x = r.left - bounds.left;
-      const y = r.top - bounds.top;
-      const right = x + r.width;
-      const bottom = y + r.height;
-      text(p, '╔', x, y + 6, 12, colors.amber, colors.font);
-      text(p, '╗', right - 8, y + 6, 12, colors.amber, colors.font);
-      text(p, '╚', x, bottom - 6, 12, colors.amber, colors.font);
-      text(p, '╝', right - 8, bottom - 6, 12, colors.amber, colors.font);
-      for (let top = y + 14; top < bottom - 9; top += 9) {
-        text(p, '║', x, top, 12, colors.amber, colors.font);
-        text(p, '║', right - 8, top, 12, colors.amber, colors.font);
-      }
-      for (let offset = 8; offset < 27 && offset < r.width - 20; offset += 7) {
-        text(p, '═', x + offset, y + 6, 12, colors.amber, colors.font);
-        text(p, '═', right - 8 - offset, bottom - 6, 12, colors.amber, colors.font);
-      }
-      for (const register of lane.querySelectorAll('.cl-register')) {
-        const bar = register.getBoundingClientRect();
-        fill(p, bar.left - bounds.left, bar.top - bounds.top, bar.width, bar.height,
-          register.dataset.lit === 'true' ? colors.mint : colors.grid);
-      }
-    }
+    if (!well.hasAttribute('data-drawn')) well.setAttribute('data-drawn', '');
+    const {ctx, bounds, width, height} = p;
+    const rect = el => {
+      const r = el.getBoundingClientRect();
+      return {x: r.left - bounds.left, y: r.top - bounds.top, width: r.width, height: r.height};
+    };
+    geometry ??= Array.from(lanes.children, row => ({
+      ...rect(row), pressed: row.getAttribute('aria-pressed') === 'true',
+      registers: Array.from(row.children).slice(1).map(el => ({
+        ...rect(el), lit: el.dataset.lit === 'true',
+      })),
+    }));
+    fsm.paint(ctx, width, height, {
+      colors, lanesRects: geometry, workers: view.model.workers, selectedLane: view.state.selectedWorkerLane,
+    });
   }
 
-  return {el, surface: well, update, paint};
+  return {el, surface: well, fsm, update, invalidate, paint};
 }
 
 function createAstrolabe(view) {
-  const [el, head] = panel('Polar Sky Astrolabe');
-  const frame = node('span', {class: 'cl-frame'});
+  const fsm = createAstrolabeFSM();
+  const [el, head] = panel('Celestial Astrolabe');
+  const mode = button('2D RADAR', () => {
+    fsm.toggleViewMode();
+    updateMode();
+    view.requestPaint();
+  }, {'aria-label': 'Switch between polar radar and 3D globe'});
   const well = node('div', {class: 'cl-surface cl-sky'});
   const plate = canvas();
+  const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Drag to orbit');
+  const foot = node('div', {class: 'cl-sky-foot'});
   const label = node('label', {class: 'cl-sky-select'}, 'Sky target');
   const picker = node('select');
   const emptyOption = node('option', {value: '', disabled: ''}, 'Select a plotted target');
   const choices = node('optgroup', {label: 'Plotted targets'});
+  const position = node('span', {class: 'cl-coordinates'});
   picker.append(emptyOption, choices);
   label.append(picker);
-  well.append(plate);
-  head.append(frame);
-  el.append(well, label, node('p', {class: 'cl-caption'}, 'Right ascension increases clockwise. Declination runs from the south pole at the center to the north pole at the rim.'));
+  well.append(plate, hint);
+  head.append(mode);
+  foot.append(label, position);
+  el.append(well, foot);
   let targets = [];
-  let points = [];
-  let stages = new Map();
-  let pulseStart = null;
 
-  function closest(event) {
-    const bounds = plate.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
+  function updateMode() {
+    const globe = fsm.getState().viewMode === 'globe';
+    mode.textContent = globe ? '3D GLOBE' : '2D RADAR';
+    mode.setAttribute('aria-pressed', String(globe));
+  }
+
+  function closest(x, y) {
     let result;
     let radius = 10;
-    for (const point of points) {
+    for (const point of fsm.getProjectedPoints()) {
       const distance = Math.hypot(point.x - x, point.y - y);
       if (distance < radius) {
         radius = distance;
@@ -389,126 +561,84 @@ function createAstrolabe(view) {
     return result;
   }
 
-  plate.addEventListener('pointermove', event => {
-    const target = closest(event);
-    well.toggleAttribute('data-point', Boolean(target));
-    view.preview(plate, target);
+  bindCanvasPointer(plate, well, fsm, view, {
+    hover(x, y) {
+      const target = x == null ? null : closest(x, y);
+      if (target) well.setAttribute('data-point', '');
+      else well.removeAttribute('data-point');
+      view.preview(plate, target);
+    },
+    select: (x, y) => view.pin(closest(x, y)),
   });
-  plate.addEventListener('pointerleave', () => {
-    well.removeAttribute('data-point');
-    view.preview(plate, null);
-  });
-  plate.addEventListener('click', event => view.pin(closest(event)));
-  picker.addEventListener('change', () => view.pin(targets.find(target => target.slug === picker.value)));
+  picker.addEventListener('change', () => view.pin(targets.find(target => cellKey(target) === picker.value)));
+  updateMode();
 
   function update(model) {
     targets = model.visible.filter(target => Number.isFinite(target.ra_deg) && Number.isFinite(target.dec_deg));
-    keyed(choices, targets, targetId, () => node('option'), (option, target) => {
-      option.value = target.slug;
+    keyed(choices, targets, cellKey, () => node('option'), (option, target) => {
+      option.value = cellKey(target);
       option.textContent = targetLabel(target);
     });
     picker.disabled = !targets.length;
-    const next = new Map(model.workers.map(worker => [worker.lane, worker.stage]));
-    if ([...next].some(([lane, stage]) => stages.has(lane) && stages.get(lane) !== stage)) {
-      pulseStart = performance.now();
-    }
-    stages = next;
-    frame.textContent = frameLabel(view.state);
+    const pinnedKey = cellKey(view.pinned);
+    picker.value = targets.some(target => cellKey(target) === pinnedKey) ? pinnedKey : '';
+    fsm.setLockedTarget(view.pinned ?? null);
   }
 
-  function paint(colors, current, now) {
-    picker.value = targets.some(target => target.slug === view.pinned?.slug) ? view.pinned.slug : '';
+  function updatePreview(target) {
+    position.textContent = target ? coordinates(target) : 'ICRS · select a target for coordinates';
+  }
+
+  function paint(colors, hovered) {
     const p = surface(plate);
-    if (!p) return false;
-    const {ctx, width, height} = p;
-    const cx = Math.round(width / 2);
-    const cy = Math.round(height / 2);
-    const radius = Math.min(cx, cy) - 36;
-    if (radius <= 0) return false;
-    function polar(deg, distance) {
-      const angle = deg * Math.PI / 180;
-      return {x: cx + distance * Math.sin(angle), y: cy - distance * Math.cos(angle)};
-    }
-    function ring(distance, color) {
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, distance, 0, TAU);
-      ctx.stroke();
-    }
-    fill(p, 0, 0, width, height, colors.bg);
-    ctx.lineWidth = 1;
-    for (let dec = -45; dec <= 90; dec += 45) ring(radius * (dec + 90) / 180, colors.grid);
-    ring(radius + 6, colors.grid);
-    for (let ra = 0; ra < 360; ra += 15) {
-      const major = ra % 90 === 0;
-      const from = polar(ra, major ? 0 : radius - 4);
-      const to = polar(ra, radius + (major ? 5 : 0));
-      ctx.strokeStyle = colors.grid;
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-      if (major) {
-        const mark = polar(ra, radius + 20);
-        text(p, ra === 0 ? '0°/360°' : `${ra}°`, mark.x, mark.y, 10, colors.muted, colors.font, 'center');
-      }
-    }
-    for (let dec = -90; dec <= 90; dec += 45) {
-      const mark = polar(48, radius * (dec + 90) / 180);
-      text(p, `${dec > 0 ? '+' : ''}${dec}°`, mark.x + 5, mark.y + 8, 9, colors.muted, colors.font);
-    }
-    points = targets.map(target => ({...polar(target.ra_deg, radius * (target.dec_deg + 90) / 180), target}));
-    // Paint the active point last so it remains visible in a crowded field.
-    const ordered = points.filter(point => point.target.slug !== current?.slug);
-    const selected = points.find(point => point.target.slug === current?.slug);
-    if (selected) ordered.push(selected);
-    for (const point of ordered) {
-      const color = colors[OUTCOMES[outcome(point.target)][1]];
-      const size = point === selected ? 7 : 4;
-      fill(p, point.x - size / 2, point.y - size / 2, size, size, color);
-      if (point === selected) {
-        for (const offset of [-1, 1]) {
-          fill(p, point.x - 6, point.y + offset * 6, 13, 1, colors.ink);
-        }
-      }
-    }
-    text(p, 'SOURCE', 7, height - 12, 10, colors.mint, colors.font);
-    text(p, 'SINK', width - 7, height - 12, 10, colors.mint, colors.font, 'right');
-    const reduced = view.reducedMotion.matches;
-    const progress = pulseStart == null ? 1 : Math.min(1, Math.max(0, (now - pulseStart) / 900));
-    if (reduced || progress < 1) {
-      const pulse = polar(reduced ? 90 : 270 + 180 * progress, radius + 6);
-      fill(p, pulse.x - 2, pulse.y - 2, 5, 5, colors.mint);
-    }
-    return !reduced && progress < 1;
+    if (p) fsm.paint(p.ctx, p.width, p.height, {
+      colors, targets, selected: view.pinned, hovered, frameLabel: frameLabel(view.state),
+    });
   }
 
-  return {el, surface: well, update, paint};
+  return {el, surface: well, fsm, update, updatePreview, paint};
 }
 
 function createInspector(view) {
-  const [el, head] = panel('Stippled Transit Inspector', 'cl-inspector');
+  const fsm = createTransitFSM();
+  const [el, head] = panel('Transit Simulator', 'cl-inspector');
+  const tools = node('div', {class: 'cl-panel-tools'});
   const steps = node('div', {class: 'cl-step', role: 'group', 'aria-label': 'Step through targets'});
   const prev = button('←', () => view.stepTarget(-1), {'aria-label': 'Previous target'});
   const next = button('→', () => view.stepTarget(1), {'aria-label': 'Next target'});
+  const modes = {hybrid: 'HYBRID', ascii: 'ASCII 3D', stipple: 'STIPPLE'};
+  const mode = button('HYBRID', () => {
+    fsm.cycleRenderMode();
+    updateMode();
+    view.requestPaint();
+  }, {title: 'Cycle transit rendering mode'});
   const well = node('div', {class: 'cl-surface cl-silhouette'});
   const plate = canvas();
   const title = node('h3');
   const caption = node('p', {class: 'cl-caption'});
-  const measurements = node('dl');
+  const measurements = node('dl', {class: 'cl-measurements'});
   const fields = ['Transit depth', 'Event time', 'Coordinates', 'Original tier', 'Disposition', 'Archive'];
   const values = fields.map(field => {
+    const cell = node('div', {class: 'cl-measurement'});
     const dd = node('dd');
-    measurements.append(node('dt', {}, field), dd);
+    cell.append(node('dt', {}, field), dd);
+    measurements.append(cell);
     return dd;
   });
-  const archive = node('a', {rel: 'noreferrer'}, 'Open source record');
-  let lastPaint = '';
+  const archive = node('a', {rel: 'noreferrer'}, 'Source record ↗');
 
+  function updateMode() {
+    mode.textContent = modes[fsm.getState().renderMode] || modes.hybrid;
+    mode.setAttribute('aria-label', `Transit rendering mode · ${mode.textContent}. Cycle mode`);
+  }
+
+  updateMode();
   steps.append(prev, next);
-  head.append(steps);
+  tools.append(mode, steps);
+  head.append(tools);
   well.append(plate);
-  el.append(well, caption, title, measurements);
+  el.append(well, title, measurements, caption);
+  bindCanvasPointer(plate, well, fsm, view);
   el.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -518,23 +648,22 @@ function createInspector(view) {
   });
 
   function update(target) {
-    const selected = view.model.visible.findIndex(row => row.slug === view.pinned?.slug);
+    const selected = view.model.visible.findIndex(row => cellKey(row) === cellKey(view.pinned));
     prev.disabled = selected <= 0;
     next.disabled = selected >= view.model.visible.length - 1;
     title.textContent = target ? targetName(target) : 'Choose a target';
     measurements.hidden = !target;
+    fsm.setTarget(target ?? null);
     if (!target) {
-      caption.textContent = '';
+      caption.textContent = 'Select a plotted or recorded target to view its measurements.';
       return;
     }
-    const depth = Number.isFinite(target.depth_ppm) ? String(target.depth_ppm) : null;
-    const err = Number.isFinite(target.depth_err_ppm) ? String(target.depth_err_ppm) : null;
-    const depthText = depth == null ? 'Unavailable' : `${depth}${err == null ? '' : ' ± ' + err} ppm`;
-    values[0].textContent = depthText;
+    const depth = formatPpm(target.depth_ppm);
+    const err = formatPpm(target.depth_err_ppm);
+    values[0].textContent = depth == null ? 'Unavailable' : `${depth}${err == null ? '' : ' ± ' + err} ppm`;
     values[1].textContent = Number.isFinite(target.event_bjd) ?
-      `${target.event_bjd} ${target.time_scale || 'BJD_TDB'}` : 'Unavailable';
-    values[2].textContent = Number.isFinite(target.ra_deg) && Number.isFinite(target.dec_deg) ?
-      `RA ${target.ra_deg}°, Dec ${target.dec_deg}° · ${target.frame || 'ICRS'} ${target.epoch || 'J2015.5'}` : 'Unavailable';
+      `${target.event_bjd.toFixed(4)} ${target.time_scale || 'BJD_TDB'}` : 'Unavailable';
+    values[2].textContent = coordinates(target);
     values[3].textContent = target.tier || 'Unavailable';
     values[4].textContent = target.disposition || 'Unavailable';
     const archiveUrl = safeUrl(target.source_url);
@@ -545,90 +674,63 @@ function createInspector(view) {
       values[5].textContent = 'Unavailable';
     }
     caption.textContent = target.depth_ppm > 0 ?
-      'The silhouette assumes a uniform, undiluted stellar disk. Its radius scales with the square root of the transit depth.' :
-      'A positive recorded depth is required to scale the silhouette.';
+      'Illustrated transit and modeled light curve from the recorded depth.' :
+      'The transit model requires a positive recorded depth.';
   }
 
   function paint(colors, target) {
     const p = surface(plate);
-    if (!p) return;
-    const {width, height} = p;
-    const depth = target?.depth_ppm;
-    const art = target ? 'transit' : 'idle';
-    const key = [plate.width, plate.height, width, height, art, depth, colors.bg, colors.ink, colors.grid].join('|');
-    if (key === lastPaint) return;
-    lastPaint = key;
-    const cx = width / 2;
-    const cy = height / 2;
-    const star = Math.min(width, height) * .4;
-    const planet = Number.isFinite(depth) && depth > 0 ? Math.sqrt(depth / 1e6) * star : 0;
-    fill(p, 0, 0, width, height, colors.bg);
-    if (target && !planet) return;
-    const body = Math.min(width, height) * .23;
-    const spread = target ? star : body * 1.95;
-    let seed = 731;
-    for (let y = Math.ceil(cy - spread); y < cy + spread; y += 2) {
-      for (let x = Math.ceil(cx - spread); x < cx + spread; x += 2) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const dx = x - cx;
-        const dy = y - cy;
-        const r = Math.hypot(dx, dy);
-        const u = (.94 * dx - .34 * dy) / body;
-        const v = (.34 * dx + .94 * dy) / (body * .3);
-        const ringRadius = Math.hypot(u, v);
-        const ring = ringRadius > 1.24 && ringRadius < 1.95 && (r > body || v > 0);
-        const density = target ? (r < star && r >= planet ? .55 : 0) :
-          (ring ? .64 : r < body ? .72 - .4 * (dx / body + 1) / 2 : 0);
-        if (seed / 2 ** 32 < density) fill(p, x, y, 1, 1, colors.ink);
-      }
-    }
-    if (target && planet > 0) {
-      const {ctx} = p;
-      ctx.strokeStyle = colors.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, planet, 0, TAU);
-      ctx.stroke();
-    }
+    if (p) fsm.paint(p.ctx, p.width, p.height, {colors, target});
   }
 
-  return {el, surface: well, update, paint};
+  return {el, surface: well, fsm, update, paint};
 }
 
 function createToolbar(view) {
   const el = node('div', {class: 'cl-toolbar', role: 'group', 'aria-label': 'Observatory playback'});
   const controls = node('div', {class: 'cl-controls'});
-  const modeBadge = node('span', {class: 'cl-badge'});
-  const play = button('Play', () => view.navigate(() =>
-    playing(view.state) ? view.engine.pause() : view.engine.playReplay()));
+  const modeBadge = node('span', {class: 'cl-badge cl-mode-badge'});
+  const play = button('PLAY', () => view.navigate(() =>
+    playing(view.state) ? view.engine.pause() : view.engine.playReplay()), {class: 'cl-play'});
   const speed = node('div', {class: 'cl-speed', role: 'group', 'aria-label': 'Replay speed'});
   const rates = [1, 5, 20, 60].map(mult => {
     const control = button(`${mult}x`, () => view.navigate(() => view.engine.setSpeed(mult)));
     speed.append(control);
     return [mult, control];
   });
-  const goLive = button('Go live', () => view.navigate(() => view.engine.goLive()));
+  const goLive = button('LIVE', () => view.navigate(() => view.engine.goLive()), {
+    class: 'cl-live-button', 'aria-label': 'Go live',
+  });
   const run = node('label', {class: 'cl-run'}, 'Run');
   const select = node('select');
-  const scrub = node('label', {class: 'cl-scrub'}, 'Frame');
-  const slider = node('input', {type: 'range', min: '0', max: '0', step: '1', value: '0'});
+  const scrub = node('div', {class: 'cl-scrub'});
+  const slider = node('input', {type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': 'Replay frame'});
+  const track = node('div', {class: 'cl-track'});
+  const progress = node('progress', {max: '1', value: '0', 'aria-hidden': 'true'});
   const frame = node('span', {class: 'cl-frame', 'aria-hidden': 'true'});
   const health = node('div', {class: 'cl-health'});
   const healthBadge = node('span', {class: 'cl-badge'});
-  const security = node('span');
+  const clock = node('time', {'aria-label': 'Current UTC time'});
+  const waveform = canvas();
+  const security = node('span', {class: 'cl-signature'});
   let scrubbing = false;
   let pointer = false;
+  let clockSecond = -1;
+  let runOptions = new Map();
 
   run.append(select);
-  scrub.append(slider, frame);
-  health.append(healthBadge, security);
-  controls.append(modeBadge, play, speed, goLive, run);
+  track.append(progress, slider);
+  scrub.append(track, frame);
+  health.append(clock, waveform, healthBadge, security);
+  controls.append(modeBadge, goLive, play, speed, run);
   el.append(controls, scrub, health);
 
   select.addEventListener('change', () => view.navigate(() => {
     if (view.state.selectedWorkerLane != null) view.engine.filterWorker(null);
-    if (select.value === 'v7') view.engine.goLive();
-    else view.engine.selectRun(select.value);
+    const option = runOptions.get(select.value);
+    if (option?.history) view.engine.selectRun(option.id);
+    else if (option?.live) view.engine.selectLiveFrame(option.id, {live: true});
+    else if (option?.id === 'v7') view.engine.goLive();
   }));
 
   function begin() {
@@ -668,7 +770,7 @@ function createToolbar(view) {
     const live = isLive(state);
     modeBadge.textContent = live ? 'LIVE' : 'REPLAY';
     modeBadge.dataset.mode = live ? 'live' : 'replay';
-    play.textContent = playing(state) ? 'Pause' : 'Play';
+    play.textContent = playing(state) ? 'PAUSE' : 'PLAY';
     play.disabled = !playing(state) && state.frameCount < 2;
     goLive.disabled = live;
     for (const [mult, control] of rates) {
@@ -678,37 +780,134 @@ function createToolbar(view) {
     const currentRun = runId(state.activeRun);
     const ids = new Set(['v6', 'pre-v6', 'v7', ...runs.keys()]);
     if (currentRun) ids.add(currentRun);
-    keyed(select, [...ids], id => id, () => node('option'), (option, id) => {
-      option.value = id;
-      option.textContent = id === 'v7' ? 'v7 live' : id;
-      if (runs.get(id)?.title) option.title = runs.get(id).title;
-      option.disabled = id !== 'v7' && !runs.has(id) && id !== currentRun;
+    runOptions = new Map();
+    for (const id of ids) {
+      const entry = runs.get(id);
+      const hasBoth = entry?.history && entry.live;
+      const fallbackLive = id === 'v7' && !entry;
+      runOptions.set(id, {
+        id, history: entry?.history, live: entry?.live && !hasBoth,
+        label: (entry?.live && !hasBoth) || fallbackLive ? id + ' live' : id,
+        title: entry?.title, disabled: !fallbackLive && !entry && id !== currentRun,
+      });
+      if (hasBoth) runOptions.set(id + ':live', {id, live: true, label: id + ' live'});
+    }
+    keyed(select, [...runOptions], ([key]) => key, () => node('option'), (option, [key, entry]) => {
+      option.value = key;
+      option.textContent = entry.label;
+      option.title = entry.title || '';
+      option.disabled = Boolean(entry.disabled);
     });
-    select.value = currentRun || (live ? 'v7' : '');
+    const liveKey = currentRun + ':live';
+    select.value = state.host && runOptions.has(liveKey) ? liveKey : currentRun || (live ? 'v7' : '');
     slider.disabled = !state.frameCount;
     slider.max = String(Math.max(0, state.frameCount - 1));
     if (!scrubbing) slider.value = String(Math.max(0, state.frameIndex));
+    progress.value = Math.max(0, state.frameIndex) / Math.max(1, state.frameCount - 1);
     frame.textContent = frameLabel(state);
     slider.setAttribute('aria-valuetext', frame.textContent);
-    updateHealth(healthBadge, security, state);
+    updateHealth(healthBadge, state);
+    const verified = state.stats.accepted > 0;
+    security.dataset.verified = String(verified);
+    security.textContent = verified ? 'ED25519 VERIFIED' : 'ED25519 STANDBY';
   }
 
-  return {el, update};
+  function paint(colors, fsm) {
+    const second = Math.floor(Date.now() / 1000);
+    if (second !== clockSecond) {
+      const utc = new Date(second * 1000).toISOString();
+      clock.dateTime = utc;
+      clock.textContent = utc.slice(11, 19) + ' UTC';
+      clockSecond = second;
+    }
+    const p = surface(waveform);
+    if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState});
+  }
+
+  return {el, update, paint};
 }
 
 function isLive(state) { return state.cursorMode?.toLowerCase() === 'live'; }
 function playing(state) { return isLive(state) || state.cursorMode === 'REPLAY'; }
 
-function updateHealth(badge, counters, state) {
+function updateHealth(badge, state) {
   const health = String(state.connState || 'connecting').toLowerCase();
   badge.dataset.health = health;
   badge.textContent = health.toUpperCase();
   badge.setAttribute('aria-label', `Connection health · ${badge.textContent}`);
-  const stats = state.stats || {};
-  const dropped = Object.entries(stats).reduce((total, [key, count]) =>
-    key.startsWith('dropped') && Number.isInteger(count) ? total + count : total, 0);
-  counters.textContent = `${stats.accepted ?? 0} verified · ${dropped} dropped`;
   badge.title = state.lastVerifiedUtc ? `Last verified ${state.lastVerifiedUtc}` : '';
+}
+
+function verificationCounts({stats}) {
+  const dropped = Object.entries(stats || {}).reduce((total, [key, count]) =>
+    key.startsWith('dropped') && Number.isInteger(count) ? total + count : total, 0);
+  const accepted = stats?.accepted ?? 0;
+  return {accepted, dropped, text: `${accepted} verified · ${dropped} dropped`};
+}
+
+function countersFor(state) {
+  const entry = list(state.runs).find(entry => runId(entry) === runId(state.activeRun));
+  const counts = state.tierTotals || {};
+  const processed = ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (counts[key] ?? 0), 0);
+  const usingHistory = entry?.history && !state.host;
+  const windowCount = list(state.batches).length;
+  return {
+    totals: {
+      processed, batches: usingHistory ? entry.n_batches : windowCount,
+      T0: counts.T0 ?? 0, T1: counts.T1 ?? 0, T2: counts.T2 ?? 0, T3: counts.T3 ?? 0, closed: counts.closed ?? 0,
+    },
+    goal: entry?.history && !usingHistory ? null : entry?.total_targets,
+    batchLabel: usingHistory ? 'BATCHES' : 'BATCHES · RECENT',
+  };
+}
+
+function createCounters() {
+  const fsm = createTelemetryFSM();
+  const signatureCounts = createTelemetryFSM();
+  const el = node('dl', {class: 'cl-totals', 'aria-label': 'Sweep telemetry'});
+  const labels = ['PROCESSED / GOAL', 'BATCHES', 'T0 NULL', 'T1/T2 CANDIDATES', 'T3 HOLDS', 'VERIFIED / DROPPED'];
+  const values = labels.map(label => {
+    const cell = node('div', {class: 'cl-stat'});
+    const dd = node('dd');
+    cell.append(node('dt', {}, label), dd);
+    el.append(cell);
+    return dd;
+  });
+  const pair = node('span', {'aria-hidden': 'true'});
+  const verification = node('span', {class: 'cl-sr-only'});
+  values[5].append(pair, verification);
+  let goal;
+  const formatter = new Intl.NumberFormat('en', {maximumFractionDigits: 0});
+  const number = value => formatter.format(Math.max(0, value));
+
+  function update(state, {totals, goal: nextGoal, batchLabel}) {
+    goal = nextGoal;
+    values[1].parentElement.firstElementChild.textContent = batchLabel;
+    fsm.setTargets(totals);
+    fsm.setHealth(state.connState);
+    const counts = verificationCounts(state);
+    signatureCounts.setTargets({processed: counts.accepted, closed: counts.dropped});
+    verification.textContent = counts.text;
+  }
+
+  function step(dt, reduced) {
+    fsm.step(dt, reduced);
+    signatureCounts.step(dt, reduced);
+  }
+
+  function paint() {
+    const {processed, batches, T0, T1, T2, T3} = fsm.getDisplay();
+    const signatures = signatureCounts.getDisplay();
+    const signatureLabel = `${number(signatures.processed)} / ${number(signatures.closed)}`;
+    if (pair.textContent !== signatureLabel) pair.textContent = signatureLabel;
+    const labels = [
+      `${number(processed)} / ${goal == null ? '—' : number(goal)}`,
+      number(batches), number(T0), `${number(T1)} / ${number(T2)}`, number(T3),
+    ];
+    for (const [i, label] of labels.entries()) if (values[i].textContent !== label) values[i].textContent = label;
+  }
+
+  return {el, fsm, update, step, paint};
 }
 
 function createSummary(view, fullUrl) {
@@ -720,10 +919,8 @@ function createSummary(view, fullUrl) {
   const counters = node('span');
   compactHealth.append(badge, counters);
   el.append(totals, environment);
-  if (view.compact) {
-    el.append(compactHealth);
-    if (fullUrl) el.append(node('a', {href: fullUrl.href}, 'Open observatory'));
-  }
+  el.append(compactHealth);
+  if (fullUrl) el.append(node('a', {href: fullUrl.href}, 'Open observatory'));
   function update(model) {
     const state = view.state;
     const counts = Object.entries(OUTCOMES).flatMap(([key]) =>
@@ -733,15 +930,17 @@ function createSummary(view, fullUrl) {
     if (Number.isInteger(state.spocSectors)) context.push(`${state.spocSectors} SPOC sectors`);
     environment.hidden = !context.some(Boolean);
     environment.textContent = context.filter(Boolean).join(' · ');
-    if (view.compact) updateHealth(badge, counters, state);
+    updateHealth(badge, state);
+    counters.textContent = verificationCounts(state).text;
   }
   return {el, update};
 }
 
 function createTargetTable(view) {
-  const [el, head] = panel('Recorded Targets', 'cl-targets');
+  const el = node('details', {class: 'cl-panel cl-targets'});
+  const summary = node('summary');
+  const body = node('div', {class: 'cl-targets-body'});
   const clear = button('Clear batch filter', () => view.navigate(() => view.engine.selectBatch(null)));
-  head.append(clear);
   const wrap = node('div', {class: 'cl-table-wrap'});
   const table = node('table');
   const caption = node('caption');
@@ -758,9 +957,11 @@ function createTargetTable(view) {
   const prev = button('Previous', () => view.navigate(() => changePage(-1)));
   const next = button('Next', () => view.navigate(() => changePage(1)));
   step.append(prev, pageNumber, next);
-  el.append(wrap, step);
+  body.append(clear, wrap, step);
+  el.append(summary, body);
   let page = 0;
   let filter;
+  let selection;
   const rowTargets = new WeakMap();
 
   function changePage(delta) {
@@ -772,9 +973,17 @@ function createTargetTable(view) {
 
   function update(model) {
     const key = [runId(view.state.activeRun), batchId(view.state.activeBatch), view.state.selectedWorkerLane].join('|');
-    if (key !== filter) page = 0;
+    const changedFilter = key !== filter;
+    if (changedFilter) page = 0;
     filter = key;
     const {visible} = model;
+    const pinned = cellKey(view.pinned);
+    if (changedFilter || pinned !== selection) {
+      const index = visible.findIndex(target => cellKey(target) === pinned);
+      if (index >= 0) page = Math.floor(index / PAGE_SIZE);
+      selection = pinned;
+    }
+    summary.textContent = `Target Ledger · ${visible.length} targets`;
     clear.hidden = view.state.activeBatch == null;
     const pages = Math.ceil(visible.length / PAGE_SIZE);
     page = Math.max(0, Math.min(page, pages - 1));
@@ -784,7 +993,7 @@ function createTargetTable(view) {
     const start = page * PAGE_SIZE;
     caption.textContent = visible.length ? `${start + 1}–${Math.min(start + PAGE_SIZE, visible.length)} of ${visible.length} targets` :
       'No targets in this view.';
-    keyed(tbody, visible.slice(start, start + PAGE_SIZE), targetId, () => {
+    keyed(tbody, visible.slice(start, start + PAGE_SIZE), cellKey, () => {
       const row = node('tr');
       const targetCell = node('th', {scope: 'row'});
       const pin = button('', () => view.pin(rowTargets.get(row)));
@@ -798,10 +1007,11 @@ function createTargetTable(view) {
       const control = name.firstElementChild;
       control.textContent = targetName(target);
       control.setAttribute('aria-label', targetLabel(target));
-      control.setAttribute('aria-pressed', String(target.slug === view.pinned?.slug));
+      row.dataset.selected = String(cellKey(target) === pinned);
+      control.setAttribute('aria-pressed', row.dataset.selected);
       disposition.textContent = [target.tier, target.disposition].filter(Boolean).join(' · ') || '—';
       batch.textContent = target.batch || '—';
-      depth.textContent = Number.isFinite(target.depth_ppm) ? String(target.depth_ppm) : '—';
+      depth.textContent = formatPpm(target.depth_ppm) ?? '—';
     });
   }
 
@@ -845,15 +1055,21 @@ export function mountLiveDiagrams(root) {
   let historySettled = !historyUrl;
   let autoPromoteCompact = compact;
   let dirty = true;
-  let inspectorDirty = true;
-  let paintRequest = 0;
+  let previewDirty = true;
+  let colors;
+  let hovered = null;
+  let current = null;
+  let workerStages = new Map();
+  let pulseCycle;
+  let pinnedBatch = null;
 
   const view = {
-    root, compact, engine, events, reducedMotion, state: engine.getState(), requestPaint, pin,
+    compact, engine, events, state: engine.getState(), requestPaint, pin,
     get model() { return model; },
     get pinned() {
       const slug = targetId(view.state.activeTarget);
-      const batch = batchId(view.state.activeBatch);
+      if (!slug) return undefined;
+      const batch = batchId(view.state.activeBatch) || pinnedBatch;
       return model.targets.find(target => target.slug === slug && target.batch === batch) ||
         model.targets.find(target => target.slug === slug);
     },
@@ -865,7 +1081,7 @@ export function mountLiveDiagrams(root) {
         if (pointerPreview?.owner !== owner) return;
         pointerPreview = null;
       }
-      inspectorDirty = true;
+      previewDirty = true;
       requestPaint();
     },
     bindPreview(el, target) {
@@ -890,31 +1106,37 @@ export function mountLiveDiagrams(root) {
     },
     stepTarget(delta) {
       const {visible} = model;
-      const current = visible.findIndex(target => target.slug === view.pinned?.slug);
+      const pinnedKey = cellKey(view.pinned);
+      const current = visible.findIndex(target => cellKey(target) === pinnedKey);
       pin(visible[current + delta]);
     },
   };
   let model = modelFor(view.state);
 
   const card = createPunchCard(view, fullUrl);
-  const summary = createSummary(view, fullUrl);
+  const summary = compact ? createSummary(view, fullUrl) : null;
   const toolbar = compact ? null : createToolbar(view);
+  const counters = compact ? null : createCounters();
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
   const inspector = compact ? null : createInspector(view);
   const table = compact ? null : createTargetTable(view);
+  const loop = createAnimLoop({onFrame: render, reducedMotion, win: window, doc: document});
   if (compact) {
     consoleEl.append(card.el, summary.el);
   } else {
-    const panels = node('div', {class: 'cl-grid-panels'});
-    panels.append(sky.el, inspector.el);
-    consoleEl.append(toolbar.el, summary.el, historyNote, card.el, panels, bus.el, table.el);
+    const hero = node('div', {class: 'cl-grid-panels cl-hero-deck'});
+    const lower = node('div', {class: 'cl-grid-panels cl-lower-deck'});
+    hero.append(sky.el, inspector.el);
+    lower.append(card.el, bus.el);
+    consoleEl.append(toolbar.el, historyNote, hero, counters.el, lower, table.el);
   }
   consoleEl.append(status);
   root.append(consoleEl);
 
   function pin(target) {
     if (!target) return;
+    pinnedBatch = target.batch ?? null;
     view.navigate(() => {
       const cycle = batchId(view.state.activeBatch);
       if (!isLive(view.state) && cycle && target.batch && cycle !== target.batch) engine.selectBatch(target.batch);
@@ -971,7 +1193,7 @@ export function mountLiveDiagrams(root) {
         return;
       }
       clearPendingLink();
-      if (entry && activeRun !== requestedRun) engine.selectRun(requestedRun);
+      if (entry && (activeRun !== requestedRun || (entry.history && view.state.host))) engine.selectRun(requestedRun);
       if (mode === 'replay' && isLive(view.state)) engine.pause();
       if (batch) engine.selectBatch(batch);
       if (target) engine.selectTarget(target);
@@ -982,45 +1204,70 @@ export function mountLiveDiagrams(root) {
   }
 
   function requestPaint() {
-    if (events.signal.aborted) return;
-    if (!paintRequest) paintRequest = window.requestAnimationFrame(render);
+    if (!events.signal.aborted) loop.requestFrame();
   }
 
-  function render(now) {
-    paintRequest = 0;
+  function resizeSurfaces() {
+    card.invalidate();
+    bus?.invalidate();
+    requestPaint();
+  }
+
+  function render(dt, _now, reduced) {
     if (dirty) {
       dirty = false;
+      const state = view.state;
+      const counts = counters ? countersFor(state) : null;
       card.update(model);
-      summary.update(model);
+      summary?.update(model);
       toolbar?.update();
-      bus?.update(model);
+      counters?.update(state, counts);
+      bus?.update(model, counts.totals.batches);
       sky?.update(model);
       table?.update(model);
-      const state = view.state;
+      if (bus) {
+        const nextStages = new Map(model.workers.map(worker => [worker.lane, worker.stage]));
+        const cycle = model.columns.at(-1)?.cycle;
+        if ((cycle && cycle !== pulseCycle) || [...nextStages].some(([lane, stage]) =>
+          workerStages.has(lane) && workerStages.get(lane) !== stage)) {
+          bus.fsm.triggerBurst();
+          sky.fsm.triggerStagePulse();
+        }
+        workerStages = nextStages;
+        pulseCycle = cycle;
+      }
       const message = [isLive(state) ? 'Live' : 'Replay', state.connState.toLowerCase(),
         runId(state.activeRun), view.pinned && `Pinned ${targetName(view.pinned)}`,
         historyNote.hidden ? null : historyNote.textContent].filter(Boolean).join(' · ');
       if (status.textContent !== message) status.textContent = message;
     }
-    if (pointerPreview && !pointerPreview.owner.isConnected) pointerPreview = null;
-    const current = pointerPreview ? model.targets.find(target =>
-      target.slug === pointerPreview.target.slug && target.batch === pointerPreview.target.batch) || view.pinned :
-      view.pinned;
-    if (inspectorDirty) {
+    if (previewDirty) {
+      previewDirty = false;
+      if (pointerPreview && !pointerPreview.owner.isConnected) pointerPreview = null;
+      hovered = pointerPreview ? model.targets.find(target => cellKey(target) === cellKey(pointerPreview.target)) : null;
+      current = hovered ?? view.pinned ?? null;
+      card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell') ? hovered : null);
+      sky?.updatePreview(current);
       inspector?.update(current);
-      inspectorDirty = false;
     }
-    const colors = palette(root);
-    card.paint(colors, current);
+    colors ??= palette(root);
+    card.fsm.step(dt, reduced);
+    bus?.fsm.step(dt, reduced);
+    sky?.fsm.step(dt, reduced);
+    inspector?.fsm.step(dt, reduced);
+    counters?.step(dt, reduced);
+    card.paint(colors);
     bus?.paint(colors);
     inspector?.paint(colors, current);
-    if (sky?.paint(colors, current, now)) requestPaint();
+    sky?.paint(colors, hovered);
+    counters?.paint();
+    toolbar?.paint(colors, counters.fsm);
   }
 
   const unsubscribe = engine.subscribe(state => {
     view.state = state;
     model = modelFor(state);
-    dirty = inspectorDirty = true;
+    dirty = previewDirty = true;
     if (autoPromoteCompact && state.stats.accepted > 0) {
       autoPromoteCompact = false;
       engine.goLive();
@@ -1029,16 +1276,21 @@ export function mountLiveDiagrams(root) {
     requestPaint();
   });
 
-  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(requestPaint) : null;
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeSurfaces) : null;
   for (const part of [card, bus, sky, inspector]) {
     if (part) resize?.observe(part.surface);
   }
-  const theme = new MutationObserver(requestPaint);
+  const theme = new MutationObserver(() => {
+    colors = null;
+    resizeSurfaces();
+  });
   for (let el = root; el; el = el.parentElement) {
     theme.observe(el, {attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-scheme']});
   }
-  window.addEventListener('resize', requestPaint, {signal: events.signal});
-  reducedMotion.addEventListener('change', requestPaint, {signal: events.signal});
+  window.addEventListener('resize', resizeSurfaces, {signal: events.signal});
+  const clockInterval = toolbar ? window.setInterval(() => {
+    if (reducedMotion.matches) requestPaint();
+  }, 1000) : null;
   if (compact) {
     consoleEl.addEventListener('click', event => {
       if (event.target.closest('a')) cancelAutomaticNavigation();
@@ -1056,7 +1308,8 @@ export function mountLiveDiagrams(root) {
     clearPendingLink();
     resize?.disconnect();
     theme.disconnect();
-    window.cancelAnimationFrame(paintRequest);
+    if (clockInterval !== null) window.clearInterval(clockInterval);
+    loop.destroy();
     unsubscribe();
     engine.destroy();
     consoleEl.remove();
@@ -1065,7 +1318,7 @@ export function mountLiveDiagrams(root) {
 
   mounted.set(root, destroy);
   window.addEventListener('pagehide', event => { if (!event.persisted) destroy(); }, {signal: events.signal});
-  requestPaint();
+  loop.start();
   engine.start();
   if (historyUrl) {
     engine.loadHistory(historyUrl).catch(() => {
