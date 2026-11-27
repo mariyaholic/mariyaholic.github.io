@@ -1,0 +1,1415 @@
+const TAU = 2 * Math.PI;
+const DEG = Math.PI / 180;
+const MONO = 'ui-monospace, monospace';
+const PALETTE = {
+  bg: '#080d12', well: '#101820', grid: '#293e44', muted: '#879ca0',
+  amber: '#ffc275', mint: '#86edc6', ink: '#f4eedb', cyan: '#76d7ee',
+  t0: '#83999e', t1: '#90c7e1', t2: '#8de9c6', t3: '#ffd181',
+  closed: '#e3a29b', inc: '#879ca0', font: MONO,
+};
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const unit = value => clamp(value, 0, 1);
+const mix = (from, to, amount) => from + (to - from) * amount;
+const seconds = dt => Number.isFinite(dt) ? Math.max(0, dt) : 0;
+const spring = (value = 0) => ({ value, velocity: 0 });
+
+function smooth(value) {
+  const x = unit(value);
+  return x * x * (3 - 2 * x);
+}
+
+function wrap(value, period = TAU) {
+  const remainder = value % period;
+  return remainder < 0 ? remainder + period : remainder;
+}
+
+function ease(axis, goal, dt, rate, snap = false) {
+  const offset = axis.value - goal;
+  const decay = Math.exp(-rate * dt);
+  const slope = axis.velocity + rate * offset;
+  axis.value = snap || decay === 0 ? goal : goal + (offset + slope * dt) * decay;
+  axis.velocity = snap || decay === 0 ? 0 : (axis.velocity - rate * slope * dt) * decay;
+  if (Math.abs(axis.value - goal) < 0.0001 && Math.abs(axis.velocity) < 0.001) {
+    axis.value = goal;
+    axis.velocity = 0;
+  }
+}
+
+function palette(colors) {
+  return Object.fromEntries(Object.entries(PALETTE).map(([key, value]) => [key, colors?.[key] || value]));
+}
+
+function drawable(ctx, width, height) {
+  return ctx && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
+}
+
+function line(ctx, x1, y1, x2, y2) {
+  ctx.beginPath?.();
+  ctx.moveTo?.(x1, y1);
+  ctx.lineTo?.(x2, y2);
+  ctx.stroke?.();
+}
+
+function circle(ctx, x, y, radius, fill = false) {
+  ctx.beginPath?.();
+  ctx.arc?.(x, y, Math.max(0, radius), 0, TAU);
+  if (fill) ctx.fill?.();
+  else ctx.stroke?.();
+}
+
+function label(ctx, colors, message, x, y, size, color, align = 'left') {
+  ctx.fillStyle = color;
+  ctx.font = `${size}px ${colors.font}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText?.(message, Math.round(x), Math.round(y));
+}
+
+function startPlate(ctx, width, height, colors) {
+  ctx.save?.();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1;
+  ctx.setLineDash?.([]);
+  ctx.fillStyle = colors.bg;
+  ctx.fillRect?.(0, 0, width, height);
+}
+
+export function createAnimLoop({
+  onFrame, reducedMotion, win = globalThis.window, doc = globalThis.document,
+} = {}) {
+  let state = 'STOPPED';
+  let started = false;
+  let pending = null;
+  let previousTime = null;
+  let frameCount = 0;
+  let lastDt = 0;
+
+  function cancelFrame() {
+    if (!pending) return;
+    const { id } = pending;
+    pending = null;
+    win?.cancelAnimationFrame?.(id);
+  }
+
+  function requestFrame() {
+    if (pending || doc?.hidden || !win?.requestAnimationFrame ||
+        (state !== 'RUNNING' && state !== 'REDUCED_STATIC')) return;
+    const ticket = {};
+    pending = ticket;
+    ticket.id = win.requestAnimationFrame(now => {
+      if (pending !== ticket) return;
+      pending = null;
+      if (doc?.hidden) {
+        sync();
+        return;
+      }
+      const reduced = state === 'REDUCED_STATIC';
+      const validTime = Number.isFinite(now);
+      lastDt = !reduced && validTime && previousTime !== null ?
+        clamp((now - previousTime) / 1000, 0, 0.05) : 0;
+      previousTime = reduced || !validTime ? null : now;
+      frameCount++;
+      onFrame?.(lastDt, now, reduced);
+      if (state === 'RUNNING') requestFrame();
+    });
+  }
+
+  function sync() {
+    if (state === 'DESTROYED') return;
+    let next = 'STOPPED';
+    if (started) {
+      if (reducedMotion?.matches) next = 'REDUCED_STATIC';
+      else next = doc?.hidden ? 'PAUSED_HIDDEN' : 'RUNNING';
+    }
+    if (state !== next || doc?.hidden) {
+      cancelFrame();
+      previousTime = null;
+      state = next;
+    }
+    requestFrame();
+  }
+
+  const watchMedia = typeof reducedMotion?.addEventListener === 'function';
+  doc?.addEventListener?.('visibilitychange', sync);
+  if (watchMedia) reducedMotion.addEventListener('change', sync);
+  else reducedMotion?.addListener?.(sync);
+
+  return {
+    start() {
+      if (started || state === 'DESTROYED') return;
+      started = true;
+      sync();
+    },
+    stop() {
+      if (!started) return;
+      started = false;
+      sync();
+    },
+    requestFrame,
+    destroy() {
+      if (state === 'DESTROYED') return;
+      started = false;
+      state = 'DESTROYED';
+      cancelFrame();
+      doc?.removeEventListener?.('visibilitychange', sync);
+      if (watchMedia) reducedMotion.removeEventListener?.('change', sync);
+      else reducedMotion?.removeListener?.(sync);
+    },
+    getState: () => ({ state, frameCount, lastDt }),
+  };
+}
+
+function createOrbit(initialTilt, minTilt, maxTilt, sensitivity) {
+  const orbit = {
+    yaw: 0, tilt: initialTilt, vx: 0, vy: 0, pointer: null,
+    pointerDown(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      orbit.pointer = { x, y };
+      orbit.vx = 0;
+      orbit.vy = 0;
+    },
+    pointerMove(x, y) {
+      if (!orbit.pointer || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      const dx = (x - orbit.pointer.x) * sensitivity;
+      const dy = (y - orbit.pointer.y) * sensitivity;
+      orbit.pointer = { x, y };
+      orbit.yaw = wrap(orbit.yaw + dx);
+      orbit.tilt = clamp(orbit.tilt + dy, minTilt, maxTilt);
+      orbit.vx = clamp(dx * 60, -8, 8);
+      orbit.vy = clamp(dy * 60, -8, 8);
+    },
+    pointerUp() {
+      orbit.pointer = null;
+    },
+    step(dt, spin, reduced) {
+      if (reduced) {
+        orbit.vx = 0;
+        orbit.vy = 0;
+      } else {
+        const decay = Math.exp(-5.5 * dt);
+        if (!orbit.pointer) {
+          const travel = (1 - decay) / 5.5;
+          orbit.yaw = wrap(orbit.yaw + dt * spin + orbit.vx * travel);
+          orbit.tilt = clamp(orbit.tilt + orbit.vy * travel, minTilt, maxTilt);
+        }
+        orbit.vx *= decay;
+        orbit.vy *= decay;
+      }
+    },
+  };
+  return orbit;
+}
+
+function makeStars(count, seed) {
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  return Array.from({ length: count }, () => ({
+    x: random(), y: random(), phase: random() * TAU, speed: 0.6 + random() * 1.4,
+    glyph: ['·', '+', '*', '✦'][Math.floor(random() * 4)],
+  }));
+}
+
+const SKY_STARS = makeStars(112, 1933);
+const PLANET_STARS = makeStars(88, 235);
+function drawStars(ctx, width, height, colors, stars, time, { cx, cy, radius, drift = 0, dots = false }) {
+  ctx.font = `10px ${colors.font}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  for (const star of stars) {
+    const x = Math.round(wrap(star.x + drift * star.speed, 1) * width);
+    const y = Math.round(star.y * height);
+    if ((x - cx) ** 2 + (y - cy) ** 2 < radius ** 2) continue;
+    ctx.globalAlpha = 0.15 + 0.35 * (0.5 + 0.5 * Math.sin(star.phase + time * star.speed));
+    ctx.fillStyle = dots ? colors.ink : star.glyph === '✦' ? colors.mint : colors.muted;
+    if (dots) ctx.fillRect?.(x, y, 1, 1);
+    else ctx.fillText?.(star.glyph, x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function targetKey(target) {
+  if (target == null || typeof target !== 'object') return target;
+  const id = target.slug ?? target.id ?? target.tic;
+  return id == null ? target : `${target.batch ?? ''}/${id}`;
+}
+
+function matchesTarget(target, selection) {
+  if (selection == null) return false;
+  if (typeof selection === 'object' && selection.batch == null && selection.slug != null) {
+    return target.slug === selection.slug;
+  }
+  return targetKey(target) === targetKey(selection) || target.slug === selection || target.tic === selection;
+}
+
+function targetColor(target, colors) {
+  const outcome = String(target.disposition ?? target.outcome ?? '');
+  if (/^(?:closed|reject)(?:$|[ _-])/i.test(outcome)) return colors.closed;
+  if (/^incomplete(?:$|[ _-])/i.test(outcome)) return colors.inc;
+  const tier = /^T[0-3]$/i.test(outcome) ? outcome : target.tier;
+  const key = String(tier).toLowerCase();
+  return /^t[0-3]$/.test(key) ? colors[key] : colors.inc;
+}
+
+const SKY_PITCH = 0.98;
+const SWEEP_SPEED = 1.05;
+
+function polarPoint(cx, cy, angle, radius) {
+  return { x: cx + radius * Math.sin(angle), y: cy - radius * Math.cos(angle) };
+}
+
+function skyProjector(cx, cy, radius, blend, yaw, pitch) {
+  const cosPitch = Math.cos(pitch);
+  const sinPitch = Math.sin(pitch);
+  return (ra, dec, target) => {
+    const bearing = ra + yaw;
+    const worldX = Math.cos(dec) * Math.sin(bearing);
+    const worldY = -Math.cos(dec) * Math.cos(bearing);
+    const worldZ = Math.sin(dec);
+    const globeY = worldY * cosPitch - worldZ * sinPitch;
+    const globeDepth = worldY * sinPitch + worldZ * cosPitch;
+    const flatRadius = (dec + Math.PI / 2) / Math.PI;
+    const depth = mix(1, globeDepth, blend);
+    return {
+      x: cx + radius * mix(flatRadius * Math.sin(bearing), worldX, blend),
+      y: cy + radius * mix(-flatRadius * Math.cos(bearing), globeY, blend),
+      depth, visible: depth >= -1e-10, target,
+    };
+  };
+}
+
+function skyWire(ctx, colors, project, points, color, back) {
+  ctx.strokeStyle = back ? colors.muted : color;
+  ctx.globalAlpha = back ? 0.32 : 0.83;
+  ctx.setLineDash?.(back ? [2, 4] : []);
+  ctx.beginPath?.();
+  let penDown = false;
+  let from = project(...points[0]);
+  for (let i = 1; i < points.length; i++) {
+    let to = project(...points[i]);
+    const fromDrawn = back ? !from.visible : from.visible;
+    const toDrawn = back ? !to.visible : to.visible;
+    const next = to;
+    if (fromDrawn !== toDrawn) {
+      const t = unit(from.depth / (from.depth - to.depth));
+      const horizon = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) };
+      if (toDrawn) from = horizon;
+      else to = horizon;
+    }
+    if (fromDrawn || toDrawn) {
+      if (!penDown) ctx.moveTo?.(from.x, from.y);
+      ctx.lineTo?.(to.x, to.y);
+    }
+    penDown = toDrawn;
+    from = next;
+  }
+  ctx.stroke?.();
+}
+
+const RA_WIRES = Array.from({ length: 12 }, (_, i) =>
+  Array.from({ length: 49 }, (_, j) => [i * 30 * DEG, (-90 + j * 180 / 48) * DEG]));
+const DEC_WIRES = [-60, -30, 0, 30, 60].map(dec =>
+  Array.from({ length: 73 }, (_, i) => [i * TAU / 72, dec * DEG]));
+const ECLIPTIC_WIRE = Array.from({ length: 73 }, (_, i) => {
+  const angle = i * TAU / 72;
+  const obliquity = 23.4 * DEG;
+  return [Math.atan2(Math.sin(angle) * Math.cos(obliquity), Math.cos(angle)),
+    Math.asin(Math.sin(angle) * Math.sin(obliquity))];
+});
+
+function skyGrid(ctx, colors, project, cx, cy, radius, angle, dialYaw) {
+  for (const back of [true, false]) {
+    for (const points of RA_WIRES) skyWire(ctx, colors, project, points, colors.grid, back);
+    for (const [index, points] of DEC_WIRES.entries()) {
+      skyWire(ctx, colors, project, points, index === 2 ? colors.muted : colors.grid, back);
+    }
+    skyWire(ctx, colors, project, ECLIPTIC_WIRE, colors.amber, back);
+  }
+  ctx.globalAlpha = 1;
+  ctx.setLineDash?.([]);
+  ctx.strokeStyle = colors.muted;
+  circle(ctx, cx, cy, radius);
+  ctx.strokeStyle = colors.grid;
+  circle(ctx, cx, cy, radius + 7);
+  for (let degree = 0; degree < 360; degree += 15) {
+    const major = degree % 90 === 0;
+    const bearing = degree * DEG + dialYaw;
+    const start = polarPoint(cx, cy, bearing, radius + 2);
+    const end = polarPoint(cx, cy, bearing, radius + (major ? 9 : 6));
+    ctx.strokeStyle = major ? colors.amber : colors.muted;
+    line(ctx, start.x, start.y, end.x, end.y);
+    if (major) {
+      const tick = polarPoint(cx, cy, bearing, radius + 19);
+      label(ctx, colors, degree === 0 ? '0°/360°' : `${degree}°`, tick.x, tick.y, 10, colors.muted, 'center');
+    }
+  }
+  if (radius > 65) {
+    const ra = polarPoint(cx, cy, angle, radius + 11);
+    ctx.fillStyle = colors.mint;
+    circle(ctx, ra.x, ra.y, 1.5, true);
+  }
+}
+
+function skySweep(ctx, colors, cx, cy, radius, bearing) {
+  const angle = bearing - Math.PI / 2;
+  const tail = 0.78;
+  const gradient = ctx.createRadialGradient?.(cx, cy, 0, cx, cy, radius);
+  if (gradient?.addColorStop) {
+    gradient.addColorStop(0, 'transparent');
+    gradient.addColorStop(0.35, colors.mint);
+    gradient.addColorStop(1, colors.mint);
+  }
+  ctx.fillStyle = gradient?.addColorStop ? gradient : colors.mint;
+  for (let band = 0; band < 16; band++) {
+    ctx.globalAlpha = 0.19 * ((band + 1) / 16) ** 2;
+    ctx.beginPath?.();
+    ctx.moveTo?.(cx, cy);
+    ctx.arc?.(cx, cy, radius, angle - tail * (1 - band / 16), angle - tail * (1 - (band + 1) / 16));
+    ctx.closePath?.();
+    ctx.fill?.();
+  }
+  const end = polarPoint(cx, cy, bearing, radius);
+  ctx.globalAlpha = 0.85;
+  ctx.strokeStyle = colors.mint;
+  line(ctx, cx, cy, end.x, end.y);
+  ctx.globalAlpha = 1;
+}
+
+function skyConduit(ctx, colors, width, height, cx, cy, radius, time, burst) {
+  const track = radius + 13;
+  ctx.strokeStyle = colors.grid;
+  ctx.beginPath?.();
+  ctx.arc?.(cx, cy, track, 0.2, Math.PI - 0.2);
+  ctx.stroke?.();
+  for (let i = 0; i < 3; i++) {
+    const progress = wrap(time * 0.32 + i / 3, 1);
+    const p = polarPoint(cx, cy, mix(1.5 * Math.PI - 0.2, 0.5 * Math.PI + 0.2, progress), track);
+    label(ctx, colors, i === 0 ? '◈' : '·', p.x, p.y, 10, colors.mint, 'center');
+  }
+  if (burst > 0) {
+    ctx.globalAlpha = Math.min(1, burst * 3);
+    for (let i = 0; i < 7; i++) {
+      const progress = unit((1 - burst) * 1.7 - i * 0.055);
+      const p = polarPoint(cx, cy, mix(1.5 * Math.PI - 0.2, 0.5 * Math.PI + 0.2, progress), track);
+      label(ctx, colors, '◆', p.x, p.y, 10, i % 2 ? colors.mint : colors.ink, 'center');
+    }
+  }
+  ctx.globalAlpha = 1;
+  label(ctx, colors, 'SOURCE', 7, height - 10, 9, colors.mint);
+  label(ctx, colors, 'SINK', width - 7, height - 10, 9, colors.mint, 'right');
+}
+
+function skyReticle(ctx, colors, point, width, cx, cy, time, strength) {
+  ctx.globalAlpha = 0.75 * strength;
+  ctx.strokeStyle = colors.mint;
+  ctx.setLineDash?.([3, 4]);
+  line(ctx, cx, cy, point.x, point.y);
+  ctx.setLineDash?.([]);
+  const expansion = wrap(time * 0.85, 1);
+  ctx.globalAlpha = (1 - expansion) * 0.68 * strength;
+  circle(ctx, point.x, point.y, 12 + expansion * 13);
+  ctx.globalAlpha = strength;
+  const angle = time * 0.65;
+  const span = mix(25, 11, strength);
+  ctx.strokeStyle = colors.ink;
+  ctx.beginPath?.();
+  for (let i = 0; i < 4; i++) {
+    const a = angle + i * Math.PI / 2;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const x = point.x + span * (cos - sin);
+    const y = point.y + span * (sin + cos);
+    ctx.moveTo?.(x - 6 * cos, y - 6 * sin);
+    ctx.lineTo?.(x, y);
+    ctx.lineTo?.(x + 6 * sin, y - 6 * cos);
+  }
+  ctx.stroke?.();
+  const { ra_deg: ra, dec_deg: dec } = point.target;
+  const tag = `RA ${wrap(ra, 360).toFixed(1)}° DEC ${dec >= 0 ? '+' : ''}${dec.toFixed(1)}°`;
+  const align = point.x > width / 2 ? 'right' : 'left';
+  const y = Math.max(10, point.y - 27);
+  ctx.font = `10px ${colors.font}`;
+  const tagWidth = (ctx.measureText?.(tag)?.width || tag.length * 6) + 6;
+  if (tagWidth > width) {
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const x = align === 'right' ? clamp(point.x, tagWidth - 3, width - 3) : clamp(point.x, 3, width - tagWidth + 3);
+  ctx.fillStyle = colors.well;
+  ctx.fillRect?.(align === 'right' ? x - tagWidth + 3 : x - 3, y - 7, tagWidth, 14);
+  label(ctx, colors, tag, x, y, 10, colors.ink, align);
+  ctx.globalAlpha = 1;
+}
+
+export function createAstrolabeFSM() {
+  const orbit = createOrbit(0, -1.35, 1.35, 0.008);
+  const blend = spring();
+  const lock = spring();
+  let mode = 'polar';
+  let locked = null;
+  let time = 0;
+  let burst = 0;
+  let previewKey = null;
+  let previewSince = 0;
+  let staticMode = false;
+  let geometry = null;
+  let targets = [];
+  let projected = null;
+
+  const goal = () => mode === 'globe' ? 1 : 0;
+  const pitch = () => (SKY_PITCH + orbit.tilt) * unit(blend.value);
+  function getState() {
+    let state = mode === 'globe' ? 'GLOBE_3D' : 'POLAR_SWEEP';
+    if (orbit.pointer) state = 'DRAGGING';
+    else if (blend.value !== goal()) state = 'TRANSITIONING';
+    else if (locked != null) state = 'LOCKED_ON';
+    return { state, viewMode: mode, yaw: orbit.yaw, pitch: pitch(), vx: orbit.vx, vy: orbit.vy };
+  }
+
+  function projection() {
+    const { cx, cy, radius } = geometry;
+    return skyProjector(cx, cy, radius, unit(blend.value), orbit.yaw, pitch());
+  }
+
+  function projectTargets(project) {
+    return targets
+      .filter(target => Number.isFinite(target?.ra_deg) && Number.isFinite(target?.dec_deg) && Math.abs(target.dec_deg) <= 90)
+      .map(target => project(target.ra_deg * DEG, target.dec_deg * DEG, target));
+  }
+
+  function setViewMode(next) {
+    if (next === 'polar' || next === 'globe') mode = next;
+  }
+
+  return {
+    getState,
+    setViewMode,
+    toggleViewMode: () => setViewMode(mode === 'polar' ? 'globe' : 'polar'),
+    pointerDown(x, y) { orbit.pointerDown(x, y); },
+    pointerMove(x, y) {
+      orbit.pointerMove(x, y);
+      projected = null;
+    },
+    pointerUp: orbit.pointerUp,
+    setLockedTarget(target) {
+      if (targetKey(target) !== targetKey(locked) && target != null) {
+        lock.value = 0;
+        lock.velocity = 0;
+      }
+      locked = target ?? null;
+    },
+    triggerStagePulse() { burst = 1; },
+    step(dt, reduced = false) {
+      dt = seconds(dt);
+      staticMode = reduced;
+      ease(blend, goal(), dt, 11, reduced);
+      ease(lock, locked == null ? 0 : 1, dt, 15, reduced);
+      orbit.step(dt, 0.15 * blend.value, reduced);
+      if (reduced) burst = 0;
+      else {
+        time += dt;
+        burst = Math.max(0, burst - dt / 0.85);
+      }
+      projected = null;
+    },
+    getProjectedPoints() {
+      if (!geometry) return [];
+      projected ??= projectTargets(projection());
+      return projected.map(point => ({ ...point }));
+    },
+    paint(ctx, width, height, { colors, targets: nextTargets = [], selected, hovered, frameLabel } = {}) {
+      if (!drawable(ctx, width, height)) {
+        geometry = null;
+        projected = null;
+        return;
+      }
+      colors = palette(colors);
+      const cx = width / 2;
+      const cy = height / 2;
+      const radius = Math.min(cx, cy) * 0.79 - 5;
+      startPlate(ctx, width, height, colors);
+      if (radius < 8) {
+        geometry = null;
+        projected = null;
+        ctx.restore?.();
+        return;
+      }
+      geometry = { cx, cy, radius };
+      targets = Array.isArray(nextTargets) ? nextTargets : [];
+      const project = projection();
+      projected = projectTargets(project);
+      const sweep = wrap(time * SWEEP_SPEED);
+      const projectedBeam = project(sweep, 0);
+      const bearing = Math.atan2(projectedBeam.x - cx, cy - projectedBeam.y);
+      drawStars(ctx, width, height, colors, SKY_STARS, time, { cx, cy, radius: radius + 19 });
+      skySweep(ctx, colors, cx, cy, radius, bearing);
+      skyGrid(ctx, colors, project, cx, cy, radius, bearing,
+        Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * (1 - unit(blend.value)));
+      if (blend.value > 0.05) {
+        const beam = RA_WIRES[0].map(([, dec]) => [sweep, dec]);
+        skyWire(ctx, colors, project, beam, colors.mint, false);
+      }
+      const active = hovered ?? selected ?? locked;
+      const lockPoint = projected.find(point => matchesTarget(point.target, active));
+      const nextPreview = targetKey(lockPoint?.target);
+      if (nextPreview !== previewKey) {
+        previewKey = nextPreview;
+        previewSince = time;
+      }
+      const ordered = projected.slice().sort((a, b) => a.depth - b.depth);
+      for (const point of ordered) {
+        const offset = wrap(sweep - point.target.ra_deg * DEG);
+        const age = (offset > TAU - 1e-10 ? 0 : offset) / SWEEP_SPEED;
+        const excitation = age <= time ? Math.exp(-age * 3.7) : 0;
+        const depthAlpha = point.visible ? 1 : 0.35;
+        const color = targetColor(point.target, colors);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = depthAlpha;
+        circle(ctx, point.x, point.y, point === lockPoint ? 3.2 : 2.2, true);
+        if (excitation > 0.06) {
+          ctx.globalAlpha = excitation * depthAlpha;
+          ctx.strokeStyle = color;
+          circle(ctx, point.x, point.y, 5 + (1 - excitation) * 4);
+        }
+      }
+      ctx.globalAlpha = 1;
+      skyConduit(ctx, colors, width, height, cx, cy, radius, time, burst);
+      if (frameLabel) label(ctx, colors, frameLabel, 7, 10, 9, colors.muted);
+      if (lockPoint) {
+        const strength = staticMode ? 1 : Math.max(0.22, matchesTarget(lockPoint.target, locked) ?
+          unit(lock.value) : smooth((time - previewSince) / 0.31));
+        skyReticle(ctx, colors, lockPoint, width, cx, cy, time, strength);
+      }
+      ctx.restore?.();
+    },
+  };
+}
+
+const BAYER = [
+  [0, 32, 8, 40, 2, 34, 10, 42],
+  [48, 16, 56, 24, 50, 18, 58, 26],
+  [12, 44, 4, 36, 14, 46, 6, 38],
+  [60, 28, 52, 20, 62, 30, 54, 22],
+  [3, 35, 11, 43, 1, 33, 9, 41],
+  [51, 19, 59, 27, 49, 17, 57, 25],
+  [15, 47, 7, 39, 13, 45, 5, 37],
+  [63, 31, 55, 23, 61, 29, 53, 21],
+];
+const ASCII_RAMP = ' .,:;-~=+*#%@';
+const RENDER_MODES = ['hybrid', 'ascii', 'stipple'];
+const RING_TILT = 23.5 * DEG;
+const RING_RADIUS = 2.04;
+const LIGHT = [-0.56, -0.49, 0.67];
+const lightLength = Math.hypot(...LIGHT);
+const [lightX, lightY, lightZ] = LIGHT.map(value => value / lightLength);
+
+function ringOrientation(yaw, tilt) {
+  const inclination = clamp(tilt, -1.2, 1.2);
+  const roll = -0.22 + 0.15 * Math.sin(yaw);
+  const sinRoll = Math.sin(roll);
+  const cosRoll = Math.cos(roll);
+  const sinTilt = Math.sin(inclination);
+  const cosTilt = Math.cos(inclination);
+  const nx = -sinRoll * cosTilt;
+  const ny = cosRoll * cosTilt;
+  const nz = sinTilt;
+  return { nx, ny, nz, sinRoll, cosRoll, sinTilt, cosTilt };
+}
+
+function ringedPlanet(yaw, { nx, ny, nz, sinRoll, cosRoll, sinTilt, cosTilt }) {
+  return (x, y) => {
+    const skyDistance = x * x + y * y;
+    const sphereZ = skyDistance <= 1 ? Math.sqrt(1 - skyDistance) : -Infinity;
+    // Parallel camera rays point down the z axis. Larger z values are closer.
+    if (Math.abs(nz) > 0.012) {
+      const ringZ = -(nx * x + ny * y) / nz;
+      const ringDistance = skyDistance + ringZ * ringZ;
+      if (ringZ > sphereZ && ringDistance >= 1.22 ** 2 && ringDistance <= RING_RADIUS ** 2 &&
+          (ringDistance < 1.61 ** 2 || ringDistance > 1.71 ** 2)) {
+        const r = Math.sqrt(ringDistance);
+        const lightProjection = x * lightX + y * lightY + ringZ * lightZ;
+        const inShadow = lightProjection < 0 && ringDistance - lightProjection ** 2 < 1;
+        const litFace = Math.abs(nx * lightX + ny * lightY + nz * lightZ);
+        const texture = 0.73 + 0.11 * Math.sin(r * 69) + 0.07 * Math.sin(r * 180);
+        const edge = r < 1.25 || r > 2.01 ? 0.13 : 0;
+        return -(inShadow ? 0.08 * texture : unit((0.4 + 0.45 * litFace) * texture + edge));
+      }
+    }
+    if (skyDistance > 1) return 0;
+    const lambert = Math.max(0, x * lightX + y * lightY + sphereZ * lightZ);
+    const latitude = Math.asin(clamp(nx * x + ny * y + nz * sphereZ, -1, 1));
+    const longitude = Math.atan2(cosRoll * x + sinRoll * y,
+      -sinRoll * sinTilt * x + cosRoll * sinTilt * y - cosTilt * sphereZ) + yaw;
+    const bands = 0.81 + 0.13 * Math.sin(latitude * 7 + longitude * 2) +
+      0.06 * Math.sin(latitude * 31 - longitude * 3);
+    const fresnel = (1 - sphereZ) ** 3;
+    const luminance = unit(0.09 + lambert * bands + 0.47 * fresnel);
+    return fresnel > 0.34 && lambert < 0.46 ? 2 + luminance : luminance;
+  };
+}
+
+function limbIntensity(mu) {
+  const edge = 1 - mu;
+  return 1 - 0.35 * edge - 0.25 * edge * edge;
+}
+
+function hostStar(yaw, tilt) {
+  const cosTilt = Math.cos(tilt);
+  const sinTilt = Math.sin(tilt);
+  return (x, y) => {
+    const r2 = x * x + y * y;
+    if (r2 > 1) return 0;
+    const mu = Math.sqrt(1 - r2);
+    const latitude = Math.asin(clamp(y * cosTilt + mu * sinTilt, -1, 1));
+    const longitude = Math.atan2(x, mu * cosTilt - y * sinTilt) + yaw;
+    const grain = 0.92 + 0.046 * Math.sin(latitude * 70 + longitude * 33) *
+      Math.cos(latitude * 44 - longitude * 61) + 0.032 * Math.sin(latitude * 20 - longitude * 16);
+    return unit(limbIntensity(mu) * grain + 0.09 * (1 - mu) ** 6);
+  };
+}
+
+function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode) {
+  const reach = radius * extent;
+  const transform = ctx.getTransform?.();
+  const sx = Math.abs(transform?.a) || 1;
+  const sy = Math.abs(transform?.d) || 1;
+  const snapX = x => Math.round(x * sx) / sx;
+  const snapY = y => Math.round(y * sy) / sy;
+  const alpha = ctx.globalAlpha;
+  let activeColor;
+
+  function shadeWith(color) {
+    if (activeColor === color) return;
+    activeColor = color;
+    ctx.fillStyle = color;
+  }
+
+  function scan(cell, visit) {
+    const left = Math.floor((cx - reach) / cell);
+    const right = Math.ceil((cx + reach) / cell);
+    const top = Math.floor((cy - reach) / cell);
+    const bottom = Math.ceil((cy + reach) / cell);
+    for (let row = top; row < bottom; row++) {
+      const y = (cell * (row + 0.5) - cy) / radius;
+      for (let col = left; col < right; col++) {
+        const x = (cell * (col + 0.5) - cx) / radius;
+        const shade = sample(x, y);
+        if (shade !== 0) visit(shade, col, row);
+      }
+    }
+  }
+
+  if (mode !== 'ascii') {
+    const cell = Math.max(2, Math.ceil(2 * reach / 230));
+    scan(cell, (shade, col, row) => {
+      const light = shade > 2 ? shade - 2 : Math.abs(shade);
+      if (light * 64 <= BAYER[row & 7][col & 7] + 0.5) return;
+      const color = mode === 'stipple' || light > 0.69 ? colors.ink :
+        shade > 2 ? colors.cyan : shade < 0 ? colors.muted : colors.amber;
+      shadeWith(color);
+      const left = snapX(col * cell);
+      const top = snapY(row * cell);
+      ctx.fillRect?.(left, top, snapX((col + 1) * cell) - left, snapY((row + 1) * cell) - top);
+    });
+  }
+
+  if (mode !== 'stipple') {
+    const overlay = mode === 'hybrid';
+    const cell = Math.max(overlay ? 7 : 6, Math.ceil(2 * reach / 168));
+    ctx.font = `${cell + 2}px ${colors.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.globalAlpha = overlay ? alpha * 0.72 : alpha;
+    scan(cell, (shade, col, row) => {
+      const light = shade > 2 ? shade - 2 : Math.abs(shade);
+      if (overlay && (shade < 0 || (shade <= 2 && (light < 0.18 || light > 0.57)))) return;
+      const glyph = ASCII_RAMP[Math.round(light * (ASCII_RAMP.length - 1))];
+      if (glyph === ' ') return;
+      const color = shade > 2 ? colors.cyan : light > 0.70 ? colors.ink :
+        shade < 0 ? colors.muted : light > 0.15 ? colors.amber : colors.grid;
+      shadeWith(color);
+      ctx.fillText?.(glyph, snapX((col + 0.5) * cell), snapY((row + 0.5) * cell));
+    });
+    ctx.globalAlpha = alpha;
+  }
+}
+
+function paintIdlePlanet(ctx, width, height, colors, mode, yaw, tilt) {
+  const cx = width / 2;
+  const cy = height * 0.49;
+  const radius = Math.min(width * 0.218, height * 0.35);
+  const orientation = ringOrientation(yaw, tilt);
+  paintShader(ctx, colors, cx, cy, radius, RING_RADIUS, ringedPlanet(yaw, orientation), mode);
+  if (mode === 'hybrid' && width >= 210 && height >= 135) {
+    const { sinRoll, cosRoll, sinTilt } = orientation;
+    const angle = yaw + 0.52;
+    const along = Math.cos(angle);
+    const across = Math.sin(angle) * sinTilt;
+    const x = cx + radius * 1.45 * (cosRoll * along - sinRoll * across);
+    const y = cy + radius * 1.45 * (sinRoll * along + cosRoll * across);
+    ctx.strokeStyle = colors.muted;
+    ctx.setLineDash?.([3, 5]);
+    line(ctx, cx, cy, x, y);
+    ctx.setLineDash?.([]);
+    ctx.fillStyle = colors.mint;
+    circle(ctx, x, y, 2, true);
+    label(ctx, colors, 'INCL 23.5°', 8, 12, 9, colors.muted);
+    label(ctx, colors, `PHASE ${String(Math.floor(wrap(yaw) / DEG)).padStart(3, '0')}°`,
+      width - 8, 12, 9, colors.mint, 'right');
+    label(ctx, colors, 'RING ALBEDO', width - 8, height - 12, 9, colors.muted, 'right');
+  }
+}
+
+const TRANSIT_IMPACT = 0.24;
+const TRANSIT_DURATION = 5.6;
+const MORPH_DURATION = 0.45;
+const PHASE_LABEL = {
+  TRANSIT_INGRESS: 'INGRESS', TRANSIT_MID: 'MID-TRANSIT',
+  TRANSIT_EGRESS: 'EGRESS', TRANSIT_OUT: 'BASELINE',
+};
+
+function transitGeometry(target) {
+  const ppm = target?.depth_ppm;
+  const measured = Number.isFinite(ppm) && ppm > 0;
+  const depth = measured ? unit(ppm / 1e6) : 0;
+  const ratio = measured ? clamp(Math.sqrt(depth), 0.04, 0.55) : 0.12;
+  const outer = Math.sqrt((1 + ratio) ** 2 - TRANSIT_IMPACT ** 2);
+  const inner = Math.sqrt((1 - ratio) ** 2 - TRANSIT_IMPACT ** 2);
+  const extent = outer + 0.62;
+  const ingress = (1 - outer / extent) / 2;
+  const mid = (1 - inner / extent) / 2;
+  return { ppm, measured, depth, ratio, extent, ingress, mid };
+}
+
+function transitState(phase, { ingress, mid }) {
+  if (phase < ingress || phase >= 1 - ingress) return 'TRANSIT_OUT';
+  if (phase < mid) return 'TRANSIT_INGRESS';
+  if (phase <= 1 - mid) return 'TRANSIT_MID';
+  return 'TRANSIT_EGRESS';
+}
+
+const CHORD_INTENSITY = limbIntensity(Math.sqrt(1 - TRANSIT_IMPACT ** 2));
+function transitFlux(phase, geometry) {
+  const { depth, ratio, extent, ingress, mid } = geometry;
+  if (depth === 0 || phase <= ingress || phase >= 1 - ingress) return 1;
+  const x = (phase * 2 - 1) * extent;
+  const separation2 = x * x + TRANSIT_IMPACT ** 2;
+  const mu = Math.sqrt(Math.max(0, 1 - separation2));
+  const intensity = limbIntensity(mu) / CHORD_INTENSITY;
+  let coverage = 1;
+  if (phase < mid || phase > 1 - mid) {
+    // The overlap is the sum of two circular segments, in stellar-radius units.
+    const s = Math.sqrt(separation2);
+    const starAngle = Math.acos(clamp((separation2 + 1 - ratio ** 2) / (2 * s), -1, 1));
+    const planetAngle = Math.acos(clamp((separation2 + ratio ** 2 - 1) / (2 * s * ratio), -1, 1));
+    const segment = angle => angle - Math.sin(angle) * Math.cos(angle);
+    coverage = unit((segment(starAngle) + ratio ** 2 * segment(planetAngle)) / (Math.PI * ratio ** 2));
+  }
+  return 1 - depth * coverage * intensity;
+}
+
+function paintLightCurve(ctx, width, height, top, colors, geometry, phase) {
+  const alpha = ctx.globalAlpha;
+  ctx.fillStyle = colors.well;
+  ctx.fillRect?.(0, top, width, height - top);
+  ctx.strokeStyle = colors.grid;
+  line(ctx, 0, top, width, top);
+  if (width < 100 || height - top < 30) return;
+  const left = width < 230 ? 10 : 43;
+  const right = width - 10;
+  const baseline = top + Math.min(28, (height - top) * 0.43);
+  const floor = height - 8;
+  const fullScale = Math.max(0.0015, geometry.depth * 1.25 + 0.001);
+  const fluxY = value => baseline + (floor - baseline) * unit((1 - value) / fullScale);
+  const phaseX = value => mix(left, right, value);
+
+  ctx.strokeStyle = colors.grid;
+  ctx.setLineDash?.([2, 3]);
+  line(ctx, left, baseline, right, baseline);
+  line(ctx, left, floor, right, floor);
+  for (let i = 0; i <= 8; i++) line(ctx, phaseX(i / 8), baseline, phaseX(i / 8), floor);
+  ctx.setLineDash?.([]);
+
+  ctx.beginPath?.();
+  ctx.moveTo?.(left, baseline);
+  for (let i = 1; i <= 100; i++) {
+    const p = i / 100;
+    ctx.lineTo?.(phaseX(p), fluxY(transitFlux(p, geometry)));
+  }
+  ctx.strokeStyle = colors.muted;
+  ctx.stroke?.();
+
+  ctx.beginPath?.();
+  const tail = Math.max(0, phase - 0.23);
+  ctx.moveTo?.(phaseX(tail), fluxY(transitFlux(tail, geometry)));
+  for (let i = 1; i <= 24; i++) {
+    const p = mix(tail, phase, i / 24);
+    ctx.lineTo?.(phaseX(p), fluxY(transitFlux(p, geometry)));
+  }
+  ctx.strokeStyle = colors.mint;
+  ctx.lineWidth = 1.6;
+  ctx.stroke?.();
+  ctx.lineWidth = 1;
+  const cursorX = phaseX(phase);
+  const cursorY = fluxY(transitFlux(phase, geometry));
+  ctx.globalAlpha = alpha * 0.55;
+  line(ctx, cursorX, baseline - 4, cursorX, floor + 1);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = colors.ink;
+  circle(ctx, cursorX, cursorY, 2.6, true);
+
+  const badge = PHASE_LABEL[transitState(phase, geometry)];
+  const ppmText = geometry.measured ?
+    (Number.isInteger(geometry.ppm) ? String(geometry.ppm) :
+      (geometry.ppm >= 100 ? String(Math.round(geometry.ppm)) : String(Number(geometry.ppm.toFixed(1))))) : null;
+  const depth = ppmText != null ? `${ppmText} ppm` : 'DEPTH UNAVAILABLE';
+  const readout = width >= 280 && geometry.measured ? `TESS DEPTH ${depth}` : depth;
+  label(ctx, colors, readout, 8, top + 9, 9, colors.ink);
+  if (width >= 195) label(ctx, colors, badge, width - 8, top + 9, 9, colors.mint, 'right');
+  if (left > 10) label(ctx, colors, '1.000', 7, baseline, 9, colors.muted);
+}
+
+function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw, tilt) {
+  const upper = height * 0.68;
+  const cx = width / 2;
+  const cy = upper * 0.48;
+  const radius = Math.min(upper * 0.42, width * 0.255);
+  paintShader(ctx, colors, cx, cy, radius, 1, hostStar(yaw, tilt), mode);
+  const orbitY = cy + radius * TRANSIT_IMPACT;
+  const orbitX = cx + radius * (phase * 2 - 1) * geometry.extent;
+  const chord = Math.min(radius * geometry.extent, width / 2 - 3);
+  ctx.strokeStyle = colors.muted;
+  ctx.setLineDash?.([3, 5]);
+  line(ctx, cx - chord, orbitY, cx + chord, orbitY);
+  ctx.setLineDash?.([]);
+  if (geometry.measured) {
+    ctx.fillStyle = colors.bg;
+    circle(ctx, orbitX, orbitY, radius * geometry.ratio, true);
+  } else if (width >= 140) {
+    label(ctx, colors, 'ILLUSTRATIVE CHORD', cx, upper - 8, 9, colors.muted, 'center');
+  }
+  paintLightCurve(ctx, width, height, upper, colors, geometry, phase);
+}
+
+export function createTransitFSM() {
+  const orbit = createOrbit(RING_TILT, -1.2, 1.2, 0.009);
+  let renderMode = 'hybrid';
+  let target = null;
+  let geometry = null;
+  let previous = null;
+  let phase = 0;
+  let morph = 1;
+  let time = 0;
+
+  function setRenderMode(next) {
+    if (RENDER_MODES.includes(next)) renderMode = next;
+  }
+
+  return {
+    getState() {
+      const state = !target ? 'IDLE_RINGED_ORBIT' : morph < 1 ? 'TARGET_MORPH' : transitState(phase, geometry);
+      return { state, renderMode, phase, morph, yaw: orbit.yaw, tilt: orbit.tilt,
+        fluxNorm: geometry ? transitFlux(phase, geometry) : 1 };
+    },
+    setRenderMode,
+    cycleRenderMode: () => setRenderMode(RENDER_MODES[(RENDER_MODES.indexOf(renderMode) + 1) % RENDER_MODES.length]),
+    pointerDown: orbit.pointerDown,
+    pointerMove: orbit.pointerMove,
+    pointerUp: orbit.pointerUp,
+    setTarget(next) {
+      next ??= null;
+      if (targetKey(next) === targetKey(target)) {
+        target = next;
+        if (next) geometry = transitGeometry(next);
+        return;
+      }
+      previous = next ? { geometry, phase, yaw: orbit.yaw, tilt: orbit.tilt } : null;
+      target = next;
+      geometry = next ? transitGeometry(next) : null;
+      phase = geometry?.ingress ?? 0;
+      morph = next ? 0 : 1;
+    },
+    step(dt, reduced = false) {
+      dt = seconds(dt);
+      orbit.step(dt, target ? 0.29 : 0.42, reduced);
+      if (reduced) {
+        morph = 1;
+        phase = target ? 0.5 : 0;
+        previous = null;
+        return;
+      }
+      time += dt;
+      if (!target) return;
+      const remaining = (1 - morph) * MORPH_DURATION;
+      if (dt + 1e-10 >= remaining) {
+        morph = 1;
+        previous = null;
+        if (dt > remaining) phase = wrap(phase + (dt - remaining) / TRANSIT_DURATION, 1);
+      } else {
+        morph += dt / MORPH_DURATION;
+      }
+    },
+    paint(ctx, width, height, { colors, target: preview } = {}) {
+      if (!drawable(ctx, width, height)) return;
+      colors = palette(colors);
+      startPlate(ctx, width, height, colors);
+      if (width < 16 || height < 16) {
+        ctx.restore?.();
+        return;
+      }
+      const shown = geometry ?? (preview ? transitGeometry(preview) : null);
+      const starScene = shown && !previous;
+      const plotHeight = starScene ? height * 0.68 : height;
+      drawStars(ctx, width, plotHeight, colors, PLANET_STARS, time, {
+        cx: width / 2, cy: plotHeight * (starScene ? 0.48 : 0.49),
+        radius: starScene ? Math.min(plotHeight * 0.42, width * 0.255) : Math.min(width * 0.218, height * 0.35),
+        drift: time * -0.0015 - Math.sin(orbit.yaw) * 0.009, dots: renderMode === 'stipple',
+      });
+      function scene(data, alpha) {
+        if (alpha <= 0) return;
+        ctx.globalAlpha = alpha;
+        if (data.geometry) paintTransitStar(ctx, width, height, colors, renderMode,
+          data.geometry, data.phase, data.yaw, data.tilt);
+        else paintIdlePlanet(ctx, width, height, colors, renderMode, data.yaw, data.tilt);
+      }
+      const fade = smooth(morph);
+      if (previous) scene(previous, 1 - fade);
+      scene({ geometry: shown, phase: geometry ? phase : 0.5, yaw: orbit.yaw, tilt: orbit.tilt }, fade);
+      ctx.restore?.();
+    },
+  };
+}
+
+const STAGES = ['fetch', 'screen', 'null', 't2_vet', 'deliver'];
+const BUS_BURST = 0.7;
+const DOT_SPACING = 7;
+
+function busStage(worker) {
+  return STAGES.indexOf(worker.stage);
+}
+
+function drawDotGrid(ctx, width, height, color) {
+  ctx.fillStyle = color;
+  for (let y = 4; y < height; y += DOT_SPACING) {
+    for (let x = 4; x < width; x += DOT_SPACING) ctx.fillRect?.(x, y, 1, 1);
+  }
+}
+
+function makeDotGrid(ctx, width, height, color) {
+  if (typeof ctx.drawImage !== 'function') return null;
+  const transform = ctx.getTransform?.();
+  const sx = Math.abs(transform?.a) || 1;
+  const sy = Math.abs(transform?.d) || 1;
+  const w = Math.ceil(width * sx);
+  const h = Math.ceil(height * sy);
+  if (w * h > 4_000_000) return null;
+  const doc = ctx.canvas?.ownerDocument;
+  const canvas = doc?.createElement?.('canvas') ??
+    (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : null);
+  if (!canvas) return null;
+  canvas.width = w;
+  canvas.height = h;
+  const grid = canvas.getContext?.('2d');
+  if (!grid) return null;
+  grid.setTransform?.(sx, 0, 0, sy, 0, 0);
+  drawDotGrid(grid, width, height, color);
+  return canvas;
+}
+
+function busBackground(ctx, width, height, colors, time, grid) {
+  ctx.globalAlpha = 0.12 + 0.05 * (1 + Math.sin(1.8 * time));
+  if (grid) {
+    ctx.drawImage(grid, 0, 0, width, height);
+  } else {
+    drawDotGrid(ctx, width, height, colors.mint);
+  }
+  const span = width + height + 100;
+  const crest = wrap(time * 72, span) - 50;
+  ctx.fillStyle = colors.mint;
+  for (let y = 4; y < height; y += DOT_SPACING) {
+    const left = Math.max(4, 4 + Math.ceil((crest - y - 40 - 4) / DOT_SPACING) * DOT_SPACING);
+    const right = Math.min(width, crest - y + 40);
+    for (let x = left; x < right; x += DOT_SPACING) {
+      ctx.globalAlpha = 0.22 * (1 - Math.abs(x + y - crest) / 40);
+      ctx.fillRect?.(x, y, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function standbyBus(ctx, width, height, colors, time) {
+  const start = width * 0.14;
+  const span = width * 0.82;
+  const y = height * 0.65;
+  const sweep = wrap(time * 0.48, 1);
+  const waveHeight = Math.min(10, height * 0.14);
+  for (let stage = 0; stage < STAGES.length; stage++) {
+    const pStage = (stage + 0.5) / STAGES.length;
+    const x = start + span * pStage;
+    ctx.globalAlpha = 0.36;
+    ctx.strokeStyle = colors.grid;
+    line(ctx, x, height * 0.32, x, height * 0.91);
+    const hit = Math.exp(-36 * (pStage - sweep) ** 2);
+    const barW = Math.max(14, (span / STAGES.length) * 0.42);
+    ctx.globalAlpha = 0.24 + hit * 0.62;
+    ctx.fillStyle = hit > 0.35 ? colors.mint : colors.amber;
+    ctx.fillRect?.(x - barW / 2, height * 0.38, barW, 3);
+    ctx.globalAlpha = 0.16 + hit * 0.45;
+    ctx.fillRect?.(x - barW / 2, height * 0.84, barW, 2);
+  }
+  ctx.strokeStyle = colors.mint;
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath?.();
+  for (let i = 0; i <= 80; i++) {
+    const p = i / 80;
+    const distance = p - sweep;
+    const trace = y - waveHeight * Math.exp(-95 * distance ** 2) * Math.sin(distance * 122);
+    if (i === 0) ctx.moveTo?.(start, trace);
+    else ctx.lineTo?.(start + span * p, trace);
+  }
+  ctx.stroke?.();
+  ctx.fillStyle = colors.mint;
+  circle(ctx, start + span * sweep, y, 2.2, true);
+  ctx.globalAlpha = 1;
+}
+
+function bounds(rect) {
+  const x = rect?.x ?? rect?.left;
+  const y = rect?.y ?? rect?.top;
+  const width = rect?.width ?? rect?.right - x;
+  const height = rect?.height ?? rect?.bottom - y;
+  if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) return { x, y, width, height };
+  return null;
+}
+
+function laneGeometry(lanesRects, worker, index, width, height, count) {
+  let entry;
+  if (Array.isArray(lanesRects)) {
+    entry = lanesRects.find(lane => lane?.lane === worker.lane) ?? lanesRects[index];
+  } else if (lanesRects instanceof Map) {
+    entry = lanesRects.get(worker.lane);
+  } else {
+    entry = lanesRects?.[worker.lane];
+  }
+  const spacing = height / count;
+  const rect = bounds(entry?.rect ?? entry) ?? {
+    x: 4, y: index * spacing + 2, width: Math.max(1, width - 8), height: Math.max(1, spacing - 4),
+  };
+  const registerStart = rect.x + rect.width * 0.20;
+  const registerPitch = rect.width * 0.78 / STAGES.length;
+  const registers = STAGES.map((_, stage) => bounds((entry?.registers ?? entry?.registerRects)?.[stage]) ?? {
+    x: registerStart + (stage + 0.15) * registerPitch, y: rect.y + rect.height * 0.62,
+    width: registerPitch * 0.7, height: Math.max(1, rect.height * 0.18),
+  });
+  return { rect, registers };
+}
+
+function laneBox(ctx, colors, rect, selected) {
+  const { x, y, width, height } = rect;
+  if (width < 26 || height < 15) return;
+  const size = 11;
+  ctx.font = `${size}px ${colors.font}`;
+  const advance = Math.max(1, ctx.measureText?.('═')?.width || 7);
+  const columns = Math.max(0, Math.floor(width / advance) - 2);
+  const bar = '═'.repeat(columns);
+  const right = x + (columns + 1) * advance;
+  const color = selected ? colors.ink : colors.amber;
+  label(ctx, colors, `╔${bar}╗`, x, y + 5, size, color);
+  label(ctx, colors, `╚${bar}╝`, x, y + height - 5, size, color);
+  for (let offset = 14; offset < height - 7; offset += 9) {
+    label(ctx, colors, '║', x, y + offset, size, color);
+    label(ctx, colors, '║', right, y + offset, size, color);
+  }
+}
+
+function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, time, index) {
+  const { rect, registers } = layout;
+  const selected = selectedLane != null && selectedLane === worker.lane;
+  const emphasis = selectedLane == null || selected ? 1 : 0.56;
+  const lastStage = busStage(worker);
+  const conduitY = rect.y + rect.height * 0.49;
+
+  ctx.globalAlpha = emphasis * 0.76;
+  laneBox(ctx, colors, rect, selected);
+  for (const [stage, register] of registers.entries()) {
+    const { x, y, width, height } = register;
+    const active = stage <= lastStage;
+    ctx.globalAlpha = emphasis * (active ? 0.34 : 0.45);
+    ctx.fillStyle = active ? colors.mint : colors.grid;
+    ctx.fillRect?.(x, y, width, height);
+    if (!active) continue;
+    const wave = 0.5 + 0.5 * Math.sin(time * 14 - stage * 1.43 + index);
+    ctx.globalAlpha = emphasis * (0.61 + wave * 0.27);
+    ctx.fillRect?.(x, y, width * (0.35 + 0.65 * wave), height);
+  }
+
+  if (lastStage >= 0) {
+    const start = registers[0].x;
+    const end = registers[lastStage].x + registers[lastStage].width;
+    ctx.globalAlpha = emphasis * (selected ? 0.95 : 0.46);
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeStyle = colors.mint;
+    line(ctx, start, conduitY, end, conduitY);
+    ctx.lineWidth = 1;
+    const packets = lastStage >= 2 ? 3 : 1;
+    for (let i = 0; i < packets; i++) {
+      const travel = wrap(time * (0.53 - lastStage * 0.045) + i / packets + index * 0.19, 1);
+      const glyph = end - start > 80 ? (i === 0 ? '──◈──▶' : '▪▫▪') : '◈';
+      const margin = glyph === '◈' ? 4 : 18;
+      const x = mix(start + margin, Math.max(start + margin, end - margin), travel);
+      label(ctx, colors, glyph, x, conduitY, 9, i === 0 ? colors.ink : colors.mint, 'center');
+    }
+  }
+
+  if (burst > 0) {
+    const elapsed = BUS_BURST - burst;
+    for (const [stage, register] of registers.entries()) {
+      const delay = stage * 0.105;
+      const beat = (elapsed - delay) / 0.28;
+      if (beat < 0 || beat > 1) continue;
+      ctx.globalAlpha = emphasis * (1 - beat) ** 2;
+      ctx.fillStyle = beat < 0.35 ? colors.amber : colors.mint;
+      ctx.fillRect?.(register.x, register.y - 2, register.width, register.height + 4);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function createBusFSM() {
+  let workers = [];
+  let selectedLane = null;
+  let batchCount = null;
+  let stages = new Map();
+  let burst = 0;
+  let time = 0;
+  let dotGridKey = null;
+  let dotGrid = null;
+  let dotCanvas = null;
+
+  function getState() {
+    let state = 'ACTIVE_STREAM';
+    if (!workers.length) state = 'WAITING_TELEMETRY';
+    else if (burst > 0) state = 'STAGE_TRANSITION_BURST';
+    else if (workers.some(worker => worker.lane === selectedLane)) state = 'LANE_FOCUSED';
+    return { state, selectedLane, batchCount, burst };
+  }
+
+  function triggerBurst() {
+    if (workers.length) burst = BUS_BURST;
+  }
+
+  return {
+    getState,
+    updateWorkers(next, lane, batches) {
+      workers = Array.isArray(next) ? next.filter(worker => worker?.lane != null) : [];
+      selectedLane = lane ?? null;
+      const changed = workers.some(worker => stages.has(worker.lane) && stages.get(worker.lane) !== worker.stage);
+      const completed = Number.isFinite(batches) && batchCount != null && batches > batchCount;
+      if (Number.isFinite(batches)) batchCount = batches;
+      stages = new Map(workers.map(worker => [worker.lane, worker.stage]));
+      if (!workers.length) burst = 0;
+      else if (changed || completed) triggerBurst();
+    },
+    triggerBurst,
+    step(dt, reduced = false) {
+      dt = seconds(dt);
+      if (reduced) burst = 0;
+      else {
+        time += dt;
+        burst = Math.max(0, burst - dt);
+        if (burst < 1e-9) burst = 0;
+      }
+    },
+    paint(ctx, width, height, { colors, lanesRects, workers: drawn = workers, selectedLane: focus = selectedLane } = {}) {
+      if (!drawable(ctx, width, height)) return;
+      colors = palette(colors);
+      startPlate(ctx, width, height, colors);
+      const transform = ctx.getTransform?.();
+      const key = [width, height, transform?.a, transform?.d, colors.mint].join('|');
+      if (key !== dotGridKey || (ctx.canvas ?? ctx) !== dotCanvas) {
+        dotGridKey = key;
+        dotCanvas = ctx.canvas ?? ctx;
+        dotGrid = makeDotGrid(ctx, width, height, colors.mint);
+      }
+      busBackground(ctx, width, height, colors, time, dotGrid);
+      const rows = Array.isArray(drawn) ? drawn.filter(worker => worker?.lane != null) : [];
+      if (!rows.length) standbyBus(ctx, width, height, colors, time);
+      for (const [index, worker] of rows.entries()) {
+        const layout = laneGeometry(lanesRects, worker, index, width, height, rows.length);
+        paintBusLane(ctx, colors, layout, worker, focus, burst, time, index);
+      }
+      ctx.restore?.();
+    },
+  };
+}
+
+const PUNCH_WAVE_DURATION = 1.35;
+
+export function createPunchCardFSM() {
+  let batchCycle = null;
+  let isReplay = false;
+  let hoverCell = null;
+  let pinnedCell = null;
+  let arrival = null;
+  let time = 0;
+  let staticMode = false;
+  const locks = new Map();
+
+  function setCell(key, pinned) {
+    if (pinned) pinnedCell = key ?? null;
+    else hoverCell = key ?? null;
+    if (key != null && !locks.has(key)) locks.set(key, spring());
+  }
+
+  return {
+    getState() {
+      let state = isReplay ? 'REPLAY_SWEEP' : arrival != null ? 'BATCH_ARRIVAL_WAVE' : 'IDLE_BREATHE';
+      if (hoverCell != null || pinnedCell != null) state = 'CELL_LOCK';
+      return { state, batchCycle, isReplay, hoverCell, pinnedCell };
+    },
+    onBatchChange(cycle, replay) {
+      cycle ??= null;
+      isReplay = cycle != null && Boolean(replay);
+      if (isReplay || cycle == null) arrival = null;
+      else if (cycle !== batchCycle) arrival = 0;
+      batchCycle = cycle;
+    },
+    setHoverCell(key) { setCell(key, false); },
+    setPinnedCell(key) { setCell(key, true); },
+    step(dt, reduced = false) {
+      dt = seconds(dt);
+      staticMode = reduced;
+      if (!reduced) time += dt;
+      if (arrival != null) {
+        arrival += dt;
+        if (reduced || arrival >= PUNCH_WAVE_DURATION) arrival = null;
+      }
+      for (const [key, axis] of locks) {
+        const goal = key === pinnedCell ? 1 : key === hoverCell ? 0.7 : 0;
+        ease(axis, goal, dt, 17, reduced);
+        if (goal === 0 && axis.value === 0) locks.delete(key);
+      }
+    },
+    getCellEffect(colIndex, rowIndex, key, isActiveBatch) {
+      const col = Number.isFinite(colIndex) ? Math.max(0, colIndex) : 0;
+      const row = Number.isFinite(rowIndex) ? Math.max(0, rowIndex) : 0;
+      const diagonal = col * 0.061 + row * 0.028;
+      const ambient = 0.06 + 0.09 * Math.max(0, Math.cos(time * 2.1 - diagonal * 9)) ** 6;
+      const pulse = isActiveBatch && isReplay ? 0.38 + 0.62 * Math.sin(time * 5.5 - row * 0.2) ** 2 :
+        isActiveBatch ? 0.13 + 0.11 * Math.sin(time * 2.6) ** 2 : 0;
+      const delay = -0.98 * Math.expm1(-diagonal);
+      const front = arrival == null ? 0 : Math.max(0, 1 - Math.abs(arrival - delay) / 0.22);
+      const wave = smooth(front) * (0.6 + 0.4 * Number(Boolean(isActiveBatch)));
+      const lock = locks.get(key)?.value ?? 0;
+      if (staticMode) return { glow: unit(Math.max(lock, isActiveBatch ? 0.26 : 0.08)), wave: 0, pulse: 0 };
+      return { glow: unit(Math.max(lock, ambient + wave * 0.46 + pulse * 0.28)), wave: unit(wave), pulse: unit(pulse) };
+    },
+  };
+}
+
+const METRICS = ['processed', 'batches', 'T0', 'T1', 'T2', 'T3', 'closed'];
+const HEALTH_STATES = ['CONNECTING', 'FRESH', 'STALE', 'OFFLINE'];
+
+function carrier(p) {
+  const cycle = wrap(p, 1);
+  return Math.sin(cycle * TAU * 3) * (0.24 + 0.2 * Math.cos(cycle * TAU));
+}
+
+const ECG_POINTS = [
+  [0, 0], [0.13, 0], [0.18, 0.1], [0.23, 0], [0.37, 0], [0.4, -0.18],
+  [0.43, 1], [0.46, -0.37], [0.51, 0], [0.62, 0], [0.7, 0.2], [0.81, 0], [1, 0],
+];
+function heartbeat(p) {
+  const cycle = wrap(p, 1);
+  for (let i = 1; i < ECG_POINTS.length; i++) {
+    const [right, next] = ECG_POINTS[i];
+    if (cycle <= right) {
+      const [left, previous] = ECG_POINTS[i - 1];
+      return mix(previous, next, (cycle - left) / (right - left));
+    }
+  }
+  return 0;
+}
+
+export function createTelemetryFSM() {
+  let state = 'CONNECTING';
+  let time = 0;
+  let healthAge = 0;
+  const counters = METRICS.map(key => ({ key, target: 0, value: 0, velocity: 0 }));
+
+  return {
+    getState: () => ({ state }),
+    setTargets(metrics) {
+      for (const axis of counters) {
+        const value = metrics?.[axis.key];
+        if (Number.isFinite(value)) axis.target = clamp(value, 0, Number.MAX_SAFE_INTEGER);
+      }
+    },
+    setHealth(next) {
+      if (HEALTH_STATES.includes(next) && next !== state) {
+        healthAge = 0;
+        state = next;
+      }
+    },
+    step(dt, reduced = false) {
+      dt = seconds(dt);
+      if (!reduced) {
+        time += dt;
+        healthAge += dt;
+      }
+      for (const axis of counters) {
+        const before = axis.value;
+        ease(axis, axis.target, dt, 8.5, reduced);
+        if ((before < axis.target && axis.value > axis.target) ||
+            (before > axis.target && axis.value < axis.target)) {
+          axis.value = axis.target;
+          axis.velocity = 0;
+        }
+        axis.value = Math.max(0, axis.value);
+      }
+    },
+    getDisplay: () => Object.fromEntries(counters.map(({ key, value }) => [key, Math.round(value)])),
+    paintWaveform(ctx, width, height, { colors, connState } = {}) {
+      if (!drawable(ctx, width, height)) return;
+      colors = palette(colors);
+      const health = HEALTH_STATES.includes(connState) ? connState : state;
+      startPlate(ctx, width, height, colors);
+      const mid = height * 0.57;
+      ctx.strokeStyle = colors.grid;
+      line(ctx, 0, mid, width, mid);
+      if (health === 'OFFLINE') {
+        ctx.strokeStyle = colors.muted;
+        ctx.globalAlpha = 0.74;
+        for (let x = 2; x < width; x += 8) line(ctx, x, mid, Math.min(x + 4, width), mid);
+      } else {
+        const fade = Math.exp(-healthAge * 0.72);
+        const range = Math.max(1, width / 63);
+        const amplitude = height * 0.43;
+        const sample = health === 'CONNECTING' ? x => carrier(x * range + time * 0.75) :
+          health === 'FRESH' ? x => heartbeat(x * range + time * 0.92) :
+            x => heartbeat(x * range * 0.68 + time * 0.41) * 0.5 * fade;
+        const ink = health === 'FRESH' ? colors.mint : colors.amber;
+        ctx.strokeStyle = ink;
+        ctx.beginPath?.();
+        ctx.moveTo?.(0, mid - amplitude * sample(0));
+        const samples = Math.max(48, Math.min(500, Math.ceil(width)));
+        for (let i = 1; i <= samples; i++) {
+          const t = i / samples;
+          ctx.lineTo?.(t * width, mid - amplitude * sample(t));
+        }
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.17;
+        ctx.stroke?.();
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 1;
+        ctx.stroke?.();
+        ctx.fillStyle = ink;
+        circle(ctx, Math.max(0, width - 2), mid - amplitude * sample(1), 1.8, true);
+      }
+      ctx.restore?.();
+    },
+  };
+}
