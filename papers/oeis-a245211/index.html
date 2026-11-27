@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" class="theme-paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean 4 | mariyaholic</title>
+<meta name="description" content="Preprint. Jaroslav Křížek conjectured that 21 is the only positive integer equal to the sum a(n) of d τ(d) over its proper divisors d, where τ(d) counts positive divisors. We prove in Lean 4.35.0 that 21 is the only fixed point with Ω(n) ≤ 6, counting prime factors with multiplicity.">
+<link rel="canonical" href="https://mariyaholic.github.io/papers/oeis-a245211/">
+<!-- Google Scholar inclusion guidelines: highwire-style citation_* tags -->
+<meta name="citation_title" content="Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean 4">
+<meta name="citation_author" content="mariyaholic">
+<meta name="citation_publication_date" content="2026/11/22">
+<meta name="citation_language" content="en">
+<meta name="citation_keywords" content="divisor function; proper divisors; arithmetic functions; OEIS A245211; Lean 4; formal verification">
+<meta name="citation_abstract_html_url" content="https://mariyaholic.github.io/papers/oeis-a245211/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/plain.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "headline": "Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean 4",
+  "name": "Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean 4",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "mariyaholic",
+      "url": "https://mariyaholic.github.io/"
+    }
+  ],
+  "datePublished": "2026-11-22",
+  "version": "1.1.0",
+  "inLanguage": "en",
+  "keywords": [
+    "divisor function",
+    "proper divisors",
+    "arithmetic functions",
+    "OEIS A245211",
+    "Lean 4",
+    "formal verification"
+  ],
+  "about": "Fixed points of the proper-divisor moment sequence OEIS A245211",
+  "url": "https://mariyaholic.github.io/papers/oeis-a245211/",
+  "isBasedOn": "https://oeis.org/A245211"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="site" href="../../index.html">mariyaholic</a>
+  <nav aria-label="Sections"><a href="../../docs/">Docs</a><a href="../" aria-current="page">Papers</a><a href="../../works.html">Portfolio</a></nav>
+</div></header>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Papers</a></li><li><span aria-current="page">Proper-divisor moments</span></li></ol></nav>
+
+<div class="page">
+<main id="main" class="doc">
+<p class="meta">Preprint · Version 1.1.0 · 22 November 2026</p>
+<h1 class="paper-title">Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean&nbsp;4</h1>
+<p class="authors">mariyaholic</p>
+<p class="meta">MSC 2020: 11A25, 68V20 (primary); 11Y70, 11D61 (secondary)</p>
+
+<ul class="actions" aria-label="Files and links">
+  <li><a class="btn primary" href="#cite">Cite</a></li>
+  <li><a class="btn" href="https://oeis.org/A245211">OEIS A245211</a></li>
+</ul>
+
+<h2 id="summary">Abstract</h2>
+<div class="abstract">
+<p>Jaroslav Křížek conjectured that 21 is the only positive integer equal to the sum <i>a</i>(<i>n</i>) of <i>d</i>&thinsp;τ(<i>d</i>) over its proper divisors <i>d</i>, where τ(<i>d</i>) counts positive divisors. We prove in Lean&nbsp;4.35.0 that 21 is the only fixed point with Ω(<i>n</i>) ≤ 6, counting prime factors with multiplicity.</p>
+<p>For a squarefree product of <i>k</i> primes, a fixed point would satisfy ∏<sub><i>p</i>|<i>n</i></sub>(2<i>p</i>+1) = (2<sup><i>k</i></sup>+1)<i>n</i>. At <i>k</i> = 5 and <i>k</i> = 6, dominance and growth bounds leave 14 and 30 candidates for the least prime, respectively. Factoring successive terms 2<i>p</i>+1 excludes every candidate. For repeated primes we use exact-exponent parity, dominance bounds and congruences. Across eight modules we also certify the first 66 terms of OEIS A245211, the minima 72 and 144 of A245213 and A245214, and uniqueness through <i>n</i> = 150. A separate Python sieve finds only 21 through 10<sup>6</sup>. Whether a fixed point coprime to 6 with Ω(<i>n</i>) ≥ 7 exists remains open.</p>
+</div>
+
+<h2 id="verification">Verification</h2>
+<ul>
+  <li>Lean 4.35.0, no external packages and no trust overrides.</li>
+</ul>
+
+<h2 id="ai">Author contributions and AI disclosure</h2>
+<p>mariyaholic developed the Lean formalization and the Python verifier with assistance from Gemini 4 Argon and Gemini 4 Hydrogen. GPT-6.2 Astra and GPT-6.1 Terra assisted with the version 1.1.0 manuscript revision, the comparison of the two editions and the release verification. The Lean kernel checks the five- and six-factor classifications directly. Readers can reproduce the independent numerical checks with the Python script in the release archive.</p>
+
+<h2 id="cite">Cite</h2>
+<div class="cite">
+<p><strong>Text</strong></p>
+<pre><code>mariyaholic (2026). Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments (OEIS A245211) in Lean 4 (Version 1.1.0) [Preprint].</code></pre>
+<p><strong>BibTeX</strong></p>
+<pre><code>@misc{mariyaholic2026oeis,
+  author    = {mariyaholic},
+  title     = {Formal Verification of Parity Obstructions and Fixed-Point Exclusions for Proper-Divisor Moments ({OEIS} A245211) in {Lean} 4},
+  year      = {2026},
+  month     = nov,
+  version   = {1.1.0},
+  url       = {https://mariyaholic.github.io/papers/oeis-a245211/},
+  note      = {Preprint}
+}</code></pre>
+</div>
+
+<h2 id="details">Details</h2>
+<dl class="facts">
+  <dt>Type</dt><dd>Preprint</dd>
+  <dt>Published</dt><dd>22 November 2026, version 1.1.0</dd>
+  <dt>Keywords</dt><dd>divisor function, proper divisors, arithmetic functions, OEIS A245211, Lean 4, formal verification</dd>
+  <dt>Related</dt><dd><a href="https://oeis.org/A245211">OEIS A245211</a></dd>
+</dl>
+</main>
+</div>
+
+<footer class="foot"><span>mariyaholic · Papers</span><span><a href="../../sitemap.html">Index</a> · <a href="../../colophon.html">Colophon</a></span></footer>
+</body>
+</html>

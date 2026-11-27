@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" class="theme-paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean 4 | mariyaholic</title>
+<meta name="description" content="Preprint. We formalize conditional rational reductions for the three-copy Werner quadratic form in Lean 4.35.0. In dimension four, nonnegativity at α = 1/2 gives the exact distillability threshold for the rational test. Together with a mean two-site cut inequality, it gives the sharp curve (1−2α)(1−α)2 for 0 ≤ α ≤ 1/2. Explicit rank-two witnesses attain the scaled bound in dimensions three and four.">
+<link rel="canonical" href="https://mariyaholic.github.io/papers/werner-3copy-certify/">
+<!-- Google Scholar inclusion guidelines: highwire-style citation_* tags -->
+<meta name="citation_title" content="Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean 4">
+<meta name="citation_author" content="mariyaholic">
+<meta name="citation_publication_date" content="2026/11/24">
+<meta name="citation_publisher" content="Zenodo">
+<meta name="citation_language" content="en">
+<meta name="citation_keywords" content="Werner states; quantum distillation; negative partial transpose; Gram certificates; Lean 4">
+<meta name="citation_abstract_html_url" content="https://mariyaholic.github.io/papers/werner-3copy-certify/">
+<meta name="citation_doi" content="10.5281/zenodo.24548702">
+<!-- Click counter (tools/click-counter/). An empty value turns counting off. -->
+<meta name="click-endpoint" content="https://paper-clicks.guimauveqt.workers.dev">
+<script src="../../js/track.js" defer></script>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/plain.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "headline": "Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean 4",
+  "name": "Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean 4",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "mariyaholic",
+      "url": "https://mariyaholic.github.io/"
+    }
+  ],
+  "datePublished": "2026-11-24",
+  "inLanguage": "en",
+  "keywords": [
+    "Werner states",
+    "quantum distillation",
+    "negative partial transpose",
+    "Gram certificates",
+    "Lean 4"
+  ],
+  "about": "Rational rank-two reductions for three copies of the Werner state",
+  "url": "https://mariyaholic.github.io/papers/werner-3copy-certify/",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "DOI",
+    "value": "10.5281/zenodo.24548702"
+  },
+  "sameAs": "https://doi.org/10.5281/zenodo.24548702"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="site" href="../../index.html">mariyaholic</a>
+  <nav aria-label="Sections"><a href="../../docs/">Docs</a><a href="../" aria-current="page">Papers</a><a href="../../works.html">Portfolio</a></nav>
+</div></header>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Papers</a></li><li><span aria-current="page">Three-copy Werner state</span></li></ol></nav>
+
+<div class="page">
+<main id="main" class="doc">
+<p class="meta">Preprint · 24 November 2026</p>
+<h1 class="paper-title">Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean&nbsp;4</h1>
+<p class="authors">mariyaholic</p>
+<p class="meta">MSC 2020: 81P40, 68V20 (primary)</p>
+
+<ul class="actions" aria-label="Files and links">
+  <li><a class="btn primary" href="https://doi.org/10.5281/zenodo.24548702" data-track="werner-3copy-certify/zenodo">Zenodo record and PDF (DOI)</a></li>
+  <li><a class="btn" href="#cite">Cite</a></li>
+</ul>
+<p class="meta">Clicks on the Zenodo link are counted without cookies. Browsers that send Global Privacy Control or Do Not Track are not counted.</p>
+
+<h2 id="summary">Abstract</h2>
+<div class="abstract">
+<p>We formalize conditional rational reductions for the three-copy Werner quadratic form in Lean&nbsp;4.35.0. In dimension four, nonnegativity at α = 1/2 gives the exact distillability threshold for the rational test. Together with a mean two-site cut inequality, it gives the sharp curve (1−2α)(1−α)<sup>2</sup> for 0 ≤ α ≤ 1/2. Explicit rank-two witnesses attain the scaled bound in dimensions three and four.</p>
+<p>For every <i>d</i> ≥ 3, dyad diagonal bounds and evaluated frame certificates at α<sub>0</sub> = 37/80 imply rational three-copy nondistillability throughout α ≤ α<sub>0</sub>. Lean checks 243 rational Gram decompositions and the coefficient identity outside the orthogonality ideal using 2,600 packed orbit rows. A Python verifier reconstructs all 343 leading blocks from the upstream algebra and verifies exact positive definiteness. The formal reductions keep the endpoint, cut and frame hypotheses. The existence of NPT bound entanglement remains open.</p>
+</div>
+
+<h2 id="verification">Verification</h2>
+<ul>
+  <li>Lean 4.35.0, no external packages and no trust overrides.</li>
+</ul>
+
+<h2 id="ai">Author contributions and AI disclosure</h2>
+<p>mariyaholic designed and directed the Lean 4.35.0 formalization, the Python verification scripts and the manuscript with assistance from AI coding and auditing models (Gemini 4 Neon, GPT-6.2 Astra, and GPT-6.1 Terra). Every definition and theorem in Werner3CopyCertify is checked from scratch in Lean 4.35.0 without external packages or trust overrides. Readers can reproduce the independent checks with the bundled Python scripts.</p>
+
+<h2 id="cite">Cite</h2>
+<div class="cite">
+<p><strong>Text</strong></p>
+<pre><code>mariyaholic (2026). Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in Lean 4 [Preprint]. Zenodo. https://doi.org/10.5281/zenodo.24548702</code></pre>
+<p><strong>BibTeX</strong></p>
+<pre><code>@misc{mariyaholic2026werner,
+  author    = {mariyaholic},
+  title     = {Formal Certification of Rational-Matrix Reductions and Uniform Certificate Blocks for Three Copies of the Werner State in {Lean} 4},
+  year      = {2026},
+  month     = nov,
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24548702},
+  url       = {https://doi.org/10.5281/zenodo.24548702},
+  note      = {Preprint}
+}</code></pre>
+</div>
+
+<h2 id="details">Details</h2>
+<dl class="facts">
+  <dt>Type</dt><dd>Preprint</dd>
+  <dt>Published</dt><dd>24 November 2026</dd>
+  <dt>Keywords</dt><dd>Werner states, quantum distillation, negative partial transpose, Gram certificates, Lean 4</dd>
+  <dt>DOI</dt><dd><a href="https://doi.org/10.5281/zenodo.24548702">10.5281/zenodo.24548702</a></dd>
+</dl>
+</main>
+</div>
+
+<footer class="foot"><span>mariyaholic · Papers</span><span><a href="../../sitemap.html">Index</a> · <a href="../../colophon.html">Colophon</a></span></footer>
+</body>
+</html>
