@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" class="no-js" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#120c24">
+<meta name="description" content="Live telemetry stream from the Cygnus TESS archival search running on Google Colab.">
+<title>Cygnus Live | mariyaholic</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+(function(){
+var d=document.documentElement,q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1)),m=q.get('motion')||h.get('motion');
+function on(){return d.getAttribute('data-motion')==='on'}
+d.classList.remove('no-js');
+d.setAttribute('data-motion',m==='off'?'off':'on');
+window.AO={on:on};
+})();
+</script>
+<link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<style>
+.live-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:12px 16px;background:var(--well);border:1px solid var(--rule);margin-top:20px;font:var(--ui-sm)/1.4 var(--f-mono)}
+.live-pill{display:inline-flex;align-items:center;gap:8px;padding:3px 10px;border:1px solid var(--rule);background:var(--well-2);color:var(--c6);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+.live-dot{width:8px;height:8px;background:var(--c12);display:inline-block}
+.live-pill[data-state="live"]{border-color:var(--c14);color:var(--c15)}
+.live-pill[data-state="live"] .live-dot{background:var(--c15);box-shadow:0 0 8px var(--c15)}
+.live-pill[data-state="error"]{border-color:var(--c10);color:var(--c11)}
+.live-pill[data-state="error"] .live-dot{background:var(--c10)}
+.live-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.live-btn{background:var(--well-2);border:1px solid var(--stroke);color:var(--c7);padding:4px 10px;font:var(--ui-xs) var(--f-ui);text-transform:uppercase;letter-spacing:.08em}
+.live-btn:hover{background:var(--c3);border-color:var(--c12)}
+.prog-wrap{margin-top:22px;background:var(--well);border:1px solid var(--rule);padding:14px 16px}
+.prog-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font:var(--ui-sm) var(--f-mono);margin-bottom:10px}
+.prog-track{height:18px;background:var(--c1);border:1px solid var(--rule);position:relative;overflow:hidden}
+.prog-fill{height:100%;width:0%;background:repeating-linear-gradient(90deg,var(--c14) 0 10px,var(--c15) 10px 12px);transition:width .4s ease}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.kpi-card{background:var(--well);border:1px solid var(--rule);padding:16px}
+.kpi-label{font:var(--ui-xs) var(--f-ui);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.kpi-val{font:28px/1.2 var(--f-display);color:var(--c7);margin-top:8px}
+.kpi-sub{font:var(--ui-xs)/1.4 var(--f-mono);color:var(--muted);margin-top:6px}
+.tier-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{padding:2px 8px;border:1px solid var(--rule);background:var(--well-2);font:12px/1.4 var(--f-mono);color:var(--c6)}
+.chip--t2{border-color:var(--c14);color:var(--c15)}
+.chip--t1{border-color:var(--c12);color:var(--c12)}
+.chip--inc{border-color:var(--c10);color:var(--c11)}
+.worker-list{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.worker-pill{padding:6px 10px;border:1px solid var(--c3);background:var(--well);font:13px/1.3 var(--f-mono);color:var(--c15)}
+.worker-pill span{color:var(--c12)}
+.live-table-wrap{overflow-x:auto;background:var(--well);border:1px solid var(--rule)}
+.live-table{width:100%;border-collapse:collapse;font:13px/1.5 var(--f-mono)}
+.live-table th,.live-table td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--c2);white-space:nowrap}
+.live-table th{color:var(--c12);background:var(--well-2);font-weight:400;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+.live-table td.num,.live-table th.num{text-align:right}
+.live-console{background:var(--c0);border:1px solid var(--rule);padding:14px 16px;font:12.5px/1.55 var(--f-mono);color:var(--c15);max-height:320px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
+@media(max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.kpi-grid{grid-template-columns:1fr}.wrap{width:calc(100% - 28px)}}
+</style>
+<script src="js/site.js" defer></script>
+<script src="js/cygnus-live.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="wordmark" href="index.html" aria-label="mariyaholic home">◆ mariyaholic-98</a>
+  <nav class="site-nav" aria-label="Primary">
+    <a href="works.html">Portfolio</a>
+    <a href="programs.html">Programs</a>
+    <a href="docs/">Docs</a>
+    <a href="papers/">Papers</a>
+    <a href="cygnus-live.html" aria-current="page">Live</a>
+    <a href="about.html">About</a>
+    <a href="sitemap.html">Index</a>
+  </nav>
+  <span class="path" aria-hidden="true">A:\CYGNUS\LIVE&gt;</span>
+</header>
+<main id="main">
+<section class="section wrap win in-view" data-win="CYGNUS\STREAM.EXE">
+  <p class="eyebrow">Observatory Telemetry</p>
+  <h1 style="font-size:var(--h1);margin-top:6px">Cygnus <em style="color:var(--accent)">Live Stream</em></h1>
+  <p class="intro" style="margin-top:14px">Real-time TESS archival screening telemetry pushed from Google Colab over Server-Sent Events.</p>
+
+  <div class="live-bar">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span id="conn-pill" class="live-pill" data-state="connecting"><span class="live-dot"></span><span id="conn-text">CONNECTING</span></span>
+      <span id="session-label">session: —</span>
+      <span id="heartbeat-age">last update: waiting</span>
+    </div>
+    <div class="live-controls">
+      <span id="topic-label" style="color:var(--muted)">topic: —</span>
+      <button id="toggle-stream" class="live-btn" type="button">Pause</button>
+    </div>
+  </div>
+
+  <div class="prog-wrap">
+    <div class="prog-meta">
+      <span id="prog-title">Sweep progress</span>
+      <span id="prog-pct">0 / 1,000 (0.0%)</span>
+    </div>
+    <div class="prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0" id="prog-bar">
+      <div class="prog-fill" id="prog-fill"></div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Completed Targets</div>
+      <div class="kpi-val" id="kpi-done">—</div>
+      <div class="kpi-sub" id="kpi-batches">0 batches finished</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Throughput</div>
+      <div class="kpi-val" id="kpi-rate">—</div>
+      <div class="kpi-sub" id="kpi-eta">ETA: calculating</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Tier Totals</div>
+      <div class="tier-chips" id="kpi-tiers"><span class="chip">waiting for data</span></div>
+      <div class="kpi-sub" id="kpi-spoc">SPOC SQLite: —</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Runtime</div>
+      <div class="kpi-val" id="kpi-workers">0</div>
+      <div class="kpi-sub" id="kpi-host">workers active</div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight wrap win in-view" data-win="CYGNUS\WORKERS.SYS" aria-labelledby="workers-title">
+  <div class="section-head" style="margin-bottom:16px">
+    <div><p class="eyebrow">In Flight</p><h2 id="workers-title">Active Workers</h2></div>
+    <p id="current-cycle" style="font-family:var(--f-mono);font-size:14px">cycle: —</p>
+  </div>
+  <div class="worker-list" id="worker-list">
+    <div class="worker-pill">Waiting for live heartbeat…</div>
+  </div>
+</section>
+
+<section class="section section--tight wrap win in-view" data-win="CYGNUS\BATCHES.LOG" aria-labelledby="batches-title">
+  <div class="section-head" style="margin-bottom:16px">
+    <div><p class="eyebrow">Completed Capsules</p><h2 id="batches-title">Recent Batches</h2></div>
+    <p style="font-size:15px">Latest 20-target batches delivered to Drive.</p>
+  </div>
+  <div class="live-table-wrap">
+    <table class="live-table">
+      <thead>
+        <tr>
+          <th>Cycle</th>
+          <th>Finished (UTC)</th>
+          <th class="num">Elapsed</th>
+          <th class="num">Done</th>
+          <th class="num">T0</th>
+          <th class="num">T1</th>
+          <th class="num">T2</th>
+          <th class="num">Inc</th>
+          <th>Drive Location</th>
+        </tr>
+      </thead>
+      <tbody id="batches-body">
+        <tr><td colspan="9" style="color:var(--muted)">Waiting for batch telemetry…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section section--tight wrap win in-view" data-win="CYGNUS\STDOUT.TXT" aria-labelledby="log-title">
+  <div class="section-head" style="margin-bottom:16px">
+    <div><p class="eyebrow">Live Console</p><h2 id="log-title">Sweep Log Tail</h2></div>
+    <p style="font-size:15px">Streamed from Colab <code>sweep_v7.log</code>.</p>
+  </div>
+  <pre class="live-console" id="log-console">Connecting to SSE stream…</pre>
+</section>
+</main>
+<footer class="footer">
+  <p>mariyaholic</p>
+  <nav aria-label="Footer"><a href="sitemap.html">Index</a><a href="colophon.html">Colophon</a></nav>
+</footer>
+</body>
+</html>
