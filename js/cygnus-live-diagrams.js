@@ -120,6 +120,7 @@ function outcome(target) {
 }
 
 function targetLabel(target, includeDisposition = true) {
+  if (target.summary) return `${targetName(target)} · ${target.batch}`;
   const id = target.tic == null ? target.slug : `TIC ${target.tic}`;
   const tier = target.tier || (includeDisposition ? 'Tier unavailable' : '—');
   const label = `${targetName(target)} · ${id} · ${tier}`;
@@ -296,7 +297,14 @@ function createPunchCard(view, fullUrl) {
 
   function makeCell() {
     const cell = compact && fullUrl ? node('a', {class: 'cl-punch-cell cl-glyph'}) :
-      button('', event => view.pin(cellTargets.get(event.currentTarget)), {class: 'cl-punch-cell cl-glyph'});
+      button('', event => {
+        const t = cellTargets.get(event.currentTarget);
+        if (t?.summary) {
+          view.navigate(() => view.engine.selectBatch(batchId(view.state.activeBatch) === t.batch ? null : t.batch));
+        } else {
+          view.pin(t);
+        }
+      }, {class: 'cl-punch-cell cl-glyph'});
     view.bindPreview(cell, () => cellTargets.get(cell));
     return cell;
   }
@@ -346,9 +354,11 @@ function createPunchCard(view, fullUrl) {
         return col;
       }, (col, entry, index) => {
         const [header, cells] = col.children;
-        header.textContent = String(index + 1).padStart(2, '0');
+        const suffix = /-b(\d+)$/.exec(entry.cycle);
+        const num = suffix ? Number(suffix[1]) : index + 1;
+        header.textContent = String(num).padStart(2, '0');
         header.title = entry.cycle;
-        header.setAttribute('aria-label', `Batch ${index + 1} · ${entry.cycle}`);
+        header.setAttribute('aria-label', `Batch ${num} · ${entry.cycle}`);
         header.setAttribute('aria-pressed', String(entry.cycle === selectedBatch));
         header.dataset.current = String(entry.cycle === activeCycle);
         keyed(cells, entry.targets, cellKey, makeCell, updateCell);
@@ -1020,16 +1030,46 @@ function createSummary(view, fullUrl) {
   return {el, update};
 }
 
+const SUMMARY_TIERS = ['T3', 'T2', 'T1', 'T0', 'closed', 'incomplete'];
+
 function modelFor(state) {
   const workers = list(state.workers);
   const targets = list(state.targets);
-  const columns = new Map(list(state.batches).map(batch => [batch.cycle, {cycle: batch.cycle, targets: []}]));
+  const batches = list(state.batches);
+  const columns = new Map(batches.map(batch => [batch.cycle, {cycle: batch.cycle, targets: []}]));
   for (const target of targets) {
     if (!target.batch) continue;
     if (!columns.has(target.batch)) columns.set(target.batch, {cycle: target.batch, targets: []});
     columns.get(target.batch).targets.push(target);
   }
+  if (!targets.length) {
+    for (const batch of batches) {
+      const col = columns.get(batch.cycle);
+      if (!col || col.targets.length || !batch.counts) continue;
+      const suffix = /-b(\d+)$/.exec(batch.cycle);
+      const shortBatch = suffix ? `b${suffix[1]}` : batch.cycle;
+      for (const tier of SUMMARY_TIERS) {
+        const count = Math.min(20, Number(batch.counts[tier]) || 0);
+        for (let i = 1; i <= count; i += 1) {
+          col.targets.push({
+            slug: `${batch.cycle}-${tier.toLowerCase()}-${i}`,
+            name: `Batch ${shortBatch} · ${tier} #${i}`,
+            batch: batch.cycle,
+            tier,
+            disposition: tier === 'closed' ? 'closed' : tier === 'incomplete' ? 'incomplete' : null,
+            tic: null,
+            ra_deg: null,
+            dec_deg: null,
+            summary: true,
+          });
+        }
+      }
+    }
+  }
   const activeBatch = batchId(state.activeBatch);
+  if (isLive(state) && workers.length && activeBatch && activeBatch !== 'idle' && !columns.has(activeBatch)) {
+    columns.set(activeBatch, {cycle: activeBatch, targets: []});
+  }
   const worker = workers.find(entry => entry.lane === state.selectedWorkerLane);
   const visible = targets.filter(target => (!activeBatch || target.batch === activeBatch) &&
     (state.selectedWorkerLane == null || workerTarget(worker, target)));
@@ -1058,7 +1098,7 @@ export function mountLiveDiagrams(root) {
   let pendingLinkTimer = null;
   let applyingLink = false;
   let historySettled = !historyUrl;
-  let autoPromoteCompact = compact;
+  let autoPromoteLive = !pendingLink;
   let dirty = true;
   let previewDirty = true;
   let colors;
@@ -1217,7 +1257,7 @@ export function mountLiveDiagrams(root) {
   }
 
   function cancelAutomaticNavigation() {
-    autoPromoteCompact = false;
+    autoPromoteLive = false;
     clearPendingLink();
   }
 
@@ -1332,11 +1372,13 @@ export function mountLiveDiagrams(root) {
     if (previewDirty) {
       previewDirty = false;
       if (pointerPreview && !pointerPreview.owner.isConnected) pointerPreview = null;
-      hovered = pointerPreview ? model.targets.find(target => cellKey(target) === cellKey(pointerPreview.target)) : null;
+      hovered = pointerPreview ? (pointerPreview.target?.summary ? pointerPreview.target :
+        model.targets.find(target => cellKey(target) === cellKey(pointerPreview.target))) : null;
       current = hovered ?? view.pinned ?? null;
+      const skyCurrent = current?.summary ? null : current;
       card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell') ? hovered : null);
-      sky?.updatePreview(current);
-      inspector?.update(current);
+      sky?.updatePreview(skyCurrent);
+      inspector?.update(skyCurrent);
       cupola?.update({targets: model.targets, workers: model.workers, pinned: view.pinned ?? null});
     }
     colors ??= palette(root);
@@ -1358,8 +1400,8 @@ export function mountLiveDiagrams(root) {
     counters?.step(dt, reduced, Date.now());
     card.paint(colors);
     bus?.paint(colors);
-    inspector?.paint(colors, current);
-    sky?.paint(colors, hovered);
+    inspector?.paint(colors, current?.summary ? null : current);
+    sky?.paint(colors, hovered?.summary ? null : hovered);
     counters?.paint();
     toolbar?.paint(colors, counters.fsm);
   }
@@ -1382,8 +1424,8 @@ export function mountLiveDiagrams(root) {
       }
     }
     dirty = previewDirty = true;
-    if (autoPromoteCompact && state.stats.accepted > 0) {
-      autoPromoteCompact = false;
+    if (autoPromoteLive && state.stats.accepted > 0) {
+      autoPromoteLive = false;
       engine.goLive();
     }
     applyLink();
