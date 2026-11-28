@@ -432,10 +432,80 @@ export function createLiveEngine({
         historyProcessed = ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (sums[key] ?? 0), 0);
       }
     }
+    const latestLiveByRun = new Map();
+    for (const frame of liveRing) {
+      latestLiveByRun.set(frame.run, frame);
+    }
+    const activeTimed = (completedBatches ?? current?.recent_batches ?? [])
+      .filter((entry) => Number.isFinite(entry?.elapsed_s) && entry.elapsed_s > 0);
+    const countFindings = (counts) => counts ? (counts.T1 ?? 0) + (counts.T2 ?? 0) + (counts.T3 ?? 0) : 0;
+    const countScreened = (counts) => counts
+      ? (counts.T0 ?? 0) + (counts.T1 ?? 0) + (counts.T2 ?? 0) + (counts.T3 ?? 0) + (counts.closed ?? 0)
+      : 0;
+    let elapsedSeconds = 0;
+    let timedFindings = 0;
+    let timedTargets = 0;
+    for (const entry of activeTimed) {
+      elapsedSeconds += entry.elapsed_s;
+      timedFindings += countFindings(entry.counts);
+      timedTargets += countScreened(entry.counts);
+    }
+    const activeUtc = (recorded ? current?.finished_utc : current?.utc) ?? null;
+    const refMs = Math.max(
+      nowFn(),
+      Number.isFinite(utcMillis(lastVerifiedUtc ?? '')) ? utcMillis(lastVerifiedUtc) : 0,
+      Number.isFinite(utcMillis(activeUtc ?? '')) ? utcMillis(activeUtc) : 0,
+    );
+    const seenBatches = new Map();
+    for (const [run, record] of history) {
+      for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, entry);
+    }
+    for (const frame of liveRing) {
+      for (const entry of frame.recent_batches) seenBatches.set(`${frame.run}/${entry.cycle}`, entry);
+    }
+    const day = { findings: 0, targets: 0, batches: 0 };
+    const week = { findings: 0, targets: 0, batches: 0 };
+    for (const entry of seenBatches.values()) {
+      const finishedMs = utcMillis(entry?.finished_utc ?? '');
+      if (!Number.isFinite(finishedMs)) continue;
+      const ageMs = refMs - finishedMs;
+      if (ageMs < -300_000) continue;
+      const f = countFindings(entry.counts);
+      const t = countScreened(entry.counts);
+      if (ageMs <= 86_400_000) {
+        day.findings += f;
+        day.targets += t;
+        day.batches += 1;
+      }
+      if (ageMs <= 7 * 86_400_000) {
+        week.findings += f;
+        week.targets += t;
+        week.batches += 1;
+      }
+    }
+    const project = { findings: 0, targets: 0, batches: 0, runs: runs.size };
+    for (const [run, summary] of runs) {
+      const liveHead = latestLiveByRun.get(run);
+      const tierTotals = liveHead?.tier_totals ?? summary.tier_totals;
+      const totalTargets = liveHead ? liveHead.processed_targets : summary.total_targets;
+      const nBatches = liveHead ? liveHead.n_batches : summary.n_batches;
+      project.findings += countFindings(tierTotals);
+      project.targets += Math.max(countScreened(tierTotals), Number.isFinite(totalTargets) ? totalTargets : 0);
+      project.batches += Number.isFinite(nBatches) ? nBatches : 0;
+    }
+    const rollups = {
+      rateFindingsPerHr: elapsedSeconds > 0 ? (timedFindings / elapsedSeconds) * 3600 : null,
+      rateTargetsPerHr: elapsedSeconds > 0 ? (timedTargets / elapsedSeconds) * 3600 : null,
+      timedBatches: activeTimed.length,
+      elapsedSeconds,
+      day,
+      week,
+      project,
+    };
     return structuredClone({
       cursorMode, connState, activeRun, frameIndex, frameCount: frames.length, activeBatch,
       activeTarget, selectedWorkerLane, replaySpeed,
-      activeUtc: (recorded ? current?.finished_utc : current?.utc) ?? null,
+      activeUtc,
       processed: historyProcessed ?? current?.processed_targets ?? null,
       goal: current?.target_goal ?? recorded?.summary.total_targets ?? null,
       workers: current?.workers ?? [],
@@ -447,7 +517,7 @@ export function createLiveEngine({
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,
       session: current?.session ?? null,
-      expectedIntervalS, lastVerifiedUtc, stats, runs: [...runs.values()], historyLoaded,
+      expectedIntervalS, lastVerifiedUtc, stats, rollups, runs: [...runs.values()], historyLoaded,
     });
   }
 
@@ -538,23 +608,38 @@ export function createLiveEngine({
     }, remaining);
   }
 
+  function sameTelemetryState(prev, next) {
+    if (!prev || !next || prev.run !== next.run) return false;
+    if (prev.processed_targets !== next.processed_targets || prev.target_goal !== next.target_goal ||
+        prev.n_batches !== next.n_batches || prev.spoc_sectors !== next.spoc_sectors ||
+        prev.current_cycle !== next.current_cycle || prev.host !== next.host || prev.session !== next.session) {
+      return false;
+    }
+    return JSON.stringify([prev.tier_totals, prev.workers, prev.recent_batches, prev.targets, prev.recent_events ?? null]) ===
+      JSON.stringify([next.tier_totals, next.workers, next.recent_batches, next.targets, next.recent_events ?? null]);
+  }
+
   function accept(body, ntfyId, direct) {
     if (body.seq <= (seqByRun.get(body.run) ?? 0)) {
       stats.droppedReplay += 1;
       return;
     }
     seqByRun.set(body.run, body.seq);
-    liveRing.push(body);
-    const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
     if (ntfyId) lastAcceptedNtfyId = ntfyId;
     if (direct) lastAcceptedDirectId = `${body.run}:${body.seq}`;
-    stats.accepted += 1;
     expectedIntervalS = body.expected_interval_s;
     const signedAt = utcMillis(body.utc);
     lastVerifiedUtc = new Date(signedAt).toISOString();
     retryDelay = 2000;
     connState = 'FRESH';
     armStaleTimer(Math.max(0, nowFn() - signedAt));
+    const latestForRun = liveRing.findLast((entry) => entry.run === body.run);
+    if (body.kind === 'heartbeat' && sameTelemetryState(latestForRun, body)) {
+      return;
+    }
+    liveRing.push(body);
+    const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
+    stats.accepted += 1;
     if (cursorMode === 'LIVE') followHead();
     else if (!usingHistory && (body.run === activeRun || evicted?.run === activeRun)) refreshTimeline();
   }
@@ -741,8 +826,9 @@ export function createLiveEngine({
         if (index >= 0 && activeBatch !== cycle) {
           hold();
           seek(index);
-        } else if (index < 0 && !frames[frameIndex]?.recent_batches?.some((batch) => batch.cycle === cycle)) {
-          return;
+        } else if (index < 0) {
+          if (!frames[frameIndex]?.recent_batches?.some((batch) => batch.cycle === cycle)) return;
+          if (activeBatch !== cycle) hold();
         }
         activeBatch = cycle;
       }

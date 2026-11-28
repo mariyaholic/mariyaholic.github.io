@@ -2,16 +2,16 @@
 
 ## Open
 
-- GitLab Pages hosting (`feat/gitlab-pages-hosting`): Added `.gitlab-ci.yml` `pages:` job to publish static site assets (excluding agent/internal files) from `mariyaholic-group/mariyaholic.github.io` on `main`.
+- Cygnus Live heartbeat coalescing & findings/hr rollups (`fix/coalesce-live-heartbeats`): Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` so unchanged 2-second heartbeats refresh `FRESH` without ticking `F00N`/`VERIFIED`, clicking completed batches holds the punch card, and `.cl-totals` tucks in calculated `FINDINGS/HR`, `24H`, `7D`, and `PROJECT` totals.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Added `.gitlab-ci.yml` for GitLab Pages deployment on `main` (copying only public HTML, media, audio, CSS, JS, data, docs, gallery, papers, and studies into `public/`) and configured `gitlab` remote (`git@gitlab.com:mariyaholic-group/mariyaholic.github.io.git`).
-Next: Merge the GitLab MR for `feat/gitlab-pages-hosting` into `main` so GitLab Pages builds and serves the site.
-Files: .gitlab-ci.yml, WORKSTACK.md
-Verify: Local dry-run of the `cp -r` script verified all paths exist; `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
+Done: Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` (heartbeat coalescing, `selectBatch` hold on `recent_batches`, and calculated `FINDINGS/HR`, `24H`, `7D`, and `PROJECT` rollups) and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
+Next: Merge GitLab MR !2 (`fix/coalesce-live-heartbeats`) into `main` so GitLab Pages republishes `cygnus-live.html`.
+Files: js/cygnus-live-engine.js, js/cygnus-live-diagrams.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
 
