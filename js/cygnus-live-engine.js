@@ -502,6 +502,23 @@ export function createLiveEngine({
       week,
       project,
     };
+    let liveTargets = null;
+    if (!recorded && current) {
+      const activeCycles = new Set((current.recent_batches ?? []).map((entry) => entry.cycle));
+      if (current.current_cycle) activeCycles.add(current.current_cycle);
+      const merged = new Map();
+      const upto = Math.min(frameIndex, frames.length - 1);
+      for (let i = 0; i <= upto; i += 1) {
+        const frameTargets = frames[i]?.targets ?? [];
+        for (const t of frameTargets) {
+          if (activeCycles.has(t.batch)) merged.set(`${t.batch}/${t.slug}`, t);
+        }
+      }
+      for (const t of current.targets ?? []) {
+        merged.set(`${t.batch}/${t.slug}`, t);
+      }
+      liveTargets = [...merged.values()];
+    }
     return structuredClone({
       cursorMode, connState, activeRun, frameIndex, frameCount: frames.length, activeBatch,
       activeTarget, selectedWorkerLane, replaySpeed,
@@ -512,7 +529,7 @@ export function createLiveEngine({
       recentEvents: current?.recent_events ?? [],
       batches: recorded?.batches ?? current?.recent_batches ?? [],
       completedBatches: completedBatches ?? current?.recent_batches ?? [],
-      targets: recorded?.targets ?? current?.targets ?? [],
+      targets: recorded?.targets ?? liveTargets ?? [],
       tierTotals: historyTotals ?? recorded?.summary.tier_totals ?? current?.tier_totals ?? {},
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,

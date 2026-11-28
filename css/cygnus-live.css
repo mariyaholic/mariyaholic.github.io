@@ -487,7 +487,7 @@ body.cl-page .skip:focus {
   --cl-cell-height: 1.5rem;
   min-height: 2rem;
 }
-.cl-console .cl-punch-cell, .cl-console .cl-batch-button {
+.cl-console .cl-punch-cell, .cl-console .cl-punch-summary, .cl-console .cl-batch-button {
   display: grid;
   place-items: center;
   flex: none;
@@ -501,10 +501,13 @@ body.cl-page .skip:focus {
 }
 .cl-console .cl-batch-button { color: var(--cl-muted); font-size: .6875rem; }
 .cl-console .cl-batch-button[data-current="true"] { color: var(--cl-mint); background: rgba(78, 230, 176, .1); }
-.cl-console .cl-punch-cell { border: 1px solid var(--cl-grid); }
-.cl-card[data-drawn] .cl-punch-cell { border-color: transparent; color: transparent; }
+.cl-console .cl-punch-cell, .cl-console .cl-punch-summary { border: 1px solid var(--cl-grid); }
+.cl-card[data-drawn] .cl-punch-cell,
+.cl-card[data-drawn] .cl-punch-summary { border-color: transparent; color: transparent; }
 .cl-card[data-drawn] .cl-punch-cell:hover,
-.cl-card[data-drawn] .cl-punch-cell[aria-pressed="true"] {
+.cl-card[data-drawn] .cl-punch-summary:hover,
+.cl-card[data-drawn] .cl-punch-cell[aria-pressed="true"],
+.cl-card[data-drawn] .cl-punch-summary[aria-pressed="true"] {
   border-color: transparent;
   background: transparent;
   color: transparent;
