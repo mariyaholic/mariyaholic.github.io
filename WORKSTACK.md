@@ -2,15 +2,15 @@
 
 ## Open
 
-- Cygnus Live direct SSE wiring (`feat/live-sse-and-rclone-hash`): Wired `data-stream-url="https://d6c4b80a4762861813d7.agent37.app/events"` and CSP `connect-src` in `cygnus-live.html` for 2-second Ed25519-signed telemetry from the cloud container.
+- Cygnus Live auto-promote and live batch punch fix (`fix/live-batches-and-autopromote`): Vendored updated `js/cygnus-live-diagrams.js` so full observatory auto-promotes from `v6` history to `LIVE` on first verified SSE frame and punches live batch counts in `Tabula Stellarum`.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Wired `data-stream-url="https://d6c4b80a4762861813d7.agent37.app/events"` and CSP `connect-src 'self' https://ntfy.sh https://d6c4b80a4762861813d7.agent37.app` in `cygnus-live.html`.
-Next: Merge `feat/live-sse-and-rclone-hash` to `main` and verify live `cygnus-live.html` connects to the 2-second signed SSE stream.
-Files: cygnus-live.html, WORKSTACK.md
+Done: Vendored updated `js/cygnus-live-diagrams.js` (full-mode live auto-promote + batch-count punch cells + real batch numbers) and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
+Next: Merge `fix/live-batches-and-autopromote` to `main` and verify live updates on `mariyaholic.github.io/cygnus-live.html`.
+Files: js/cygnus-live-diagrams.js, data/live-history/VENDOR.sha256, WORKSTACK.md
 Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
