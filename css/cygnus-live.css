@@ -247,6 +247,24 @@ body.cl-page .skip:focus {
 }
 .cl-console .cl-mode-switch[data-mode="live"] button[aria-pressed="true"] { color: var(--cl-mint); }
 .cl-console .cl-mode-switch button:focus-visible { position: relative; z-index: 1; outline-offset: 0; }
+.cl-console .cl-audio-toggle {
+  padding: .3rem .55rem .25rem;
+  color: var(--cl-muted);
+  border: 1px solid var(--cl-rule);
+  border-top: 2px solid transparent;
+  background: var(--cl-well);
+  font: 600 .6875rem/1 var(--cl-display, var(--cl-font));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.cl-console .cl-audio-toggle:hover { color: var(--cl-ink); background: var(--cl-deck); }
+.cl-console .cl-audio-toggle[aria-pressed="true"] {
+  color: var(--cl-mint);
+  border-top-color: currentColor;
+  background: var(--cl-deck);
+}
 .cl-speed { display: flex; gap: 1px; align-items: center; text-transform: none; }
 .cl-console .cl-play { min-width: 1.875rem; padding-inline: .25rem; }
 .cl-run, .cl-scrub { display: flex; gap: .5rem; align-items: center; min-width: 0; }
@@ -553,6 +571,7 @@ body.cl-page .skip:focus {
   .cl-console button[aria-pressed="true"]:hover,
   .cl-console .cl-mode-switch button[aria-pressed="true"],
   .cl-console .cl-mode-switch[data-mode="live"] button[aria-pressed="true"],
+  .cl-console .cl-audio-toggle[aria-pressed="true"],
   .cl-console [data-health="fresh"],
   .cl-card[data-drawn] .cl-punch-cell[aria-pressed="true"] {
     color: HighlightText;

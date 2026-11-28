@@ -8,6 +8,7 @@ import {
   createPunchCardFSM,
   createTelemetryFSM,
 } from './cygnus-live-anim.js';
+import {createObservatoryAudio} from './cygnus-live-audio.js';
 
 const OUTCOMES = {
   T0: ['0', 't0'],
@@ -691,16 +692,25 @@ function createToolbar(view) {
   const el = node('div', {class: 'cl-toolbar', role: 'group', 'aria-label': 'Observatory playback'});
   const controls = node('div', {class: 'cl-controls'});
   const rocker = node('div', {class: 'cl-badge cl-mode-switch', role: 'group', 'aria-label': 'Telemetry channel'});
-  const liveTab = button('LIVE', () => view.navigate(() => view.engine.goLive()));
+  const liveTab = button('LIVE', () => {
+    view.audio?.playSwitchClick(true);
+    view.navigate(() => view.engine.goLive());
+  });
   const replayTab = button('REPLAY', () => {
+    view.audio?.playSwitchClick(false);
     if (isLive(view.state)) view.navigate(() => view.engine.pause());
   });
   rocker.append(liveTab, replayTab);
-  const play = button('▶', () => view.navigate(() =>
-    playing(view.state) ? view.engine.pause() : view.engine.playReplay()), {class: 'cl-play'});
+  const play = button('▶', () => {
+    view.audio?.playSwitchClick(!playing(view.state));
+    view.navigate(() => playing(view.state) ? view.engine.pause() : view.engine.playReplay());
+  }, {class: 'cl-play'});
   const speed = node('div', {class: 'cl-speed', role: 'group', 'aria-label': 'Replay speed'});
   const rates = [1, 5, 20, 60].map(mult => {
-    const control = button(`${mult}x`, () => view.navigate(() => view.engine.setSpeed(mult)));
+    const control = button(`${mult}x`, () => {
+      view.audio?.playSwitchClick(true);
+      view.navigate(() => view.engine.setSpeed(mult));
+    });
     speed.append(control);
     return [mult, control];
   });
@@ -717,6 +727,10 @@ function createToolbar(view) {
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
   const integrity = node('div', {class: 'cl-integrity'});
+  const audioBtn = button('AUDIO ON', () => {
+    view.audio?.toggle();
+    updateAudio();
+  }, {class: 'cl-audio-toggle', 'aria-pressed': 'true'});
   let scrubbing = false;
   let pointer = false;
   let clockSecond = -1;
@@ -726,7 +740,7 @@ function createToolbar(view) {
   track.append(progress, slider);
   scrub.append(track, frame);
   integrity.append(healthBadge, security);
-  health.append(clock, waveform, integrity);
+  health.append(clock, waveform, integrity, audioBtn);
   controls.append(rocker, play, speed, run);
   el.append(controls, scrub, health);
 
@@ -817,6 +831,17 @@ function createToolbar(view) {
     const verified = state.stats.accepted > 0;
     security.dataset.verified = String(verified);
     security.textContent = verified ? '· ED25519' : '· STANDBY';
+    updateAudio();
+  }
+
+  function updateAudio() {
+    const audioState = view.audio?.getState();
+    const on = Boolean(audioState?.enabled);
+    audioBtn.textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+    audioBtn.setAttribute('aria-pressed', String(on));
+    audioBtn.dataset.audio = on ? 'on' : 'off';
+    audioBtn.setAttribute('aria-label', on ? 'Audio on (press M to mute)' : 'Audio off (press M to unmute)');
+    audioBtn.title = on ? 'Mute audio (M)' : 'Enable audio (M)';
   }
 
   function paint(colors, fsm) {
@@ -831,7 +856,7 @@ function createToolbar(view) {
     if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState, transparent: true});
   }
 
-  return {el, update, paint};
+  return {el, update, updateAudio, paint};
 }
 
 function isLive(state) { return state.cursorMode?.toLowerCase() === 'live'; }
@@ -999,9 +1024,11 @@ export function mountLiveDiagrams(root) {
   let backdropFramePending = false;
   let backdropSurface;
   let pinnedBatch = null;
+  let audio = null;
 
   const view = {
     compact, engine, events, state: engine.getState(), requestPaint, pin,
+    get audio() { return audio; },
     get model() { return model; },
     get pinned() {
       const slug = targetId(view.state.activeTarget);
@@ -1053,6 +1080,13 @@ export function mountLiveDiagrams(root) {
   const card = createPunchCard(view, fullUrl);
   const summary = compact ? createSummary(view, fullUrl) : null;
   const toolbar = compact ? null : createToolbar(view);
+  audio = compact ? null : createObservatoryAudio({
+    audioBase: root.dataset.audioUrl || null,
+    originBase: document.baseURI,
+    win: window,
+    doc: document,
+    onChange: () => toolbar?.updateAudio(),
+  });
   const counters = compact ? null : createCounters();
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
@@ -1074,6 +1108,10 @@ export function mountLiveDiagrams(root) {
   function pin(target) {
     if (!target) return;
     pinnedBatch = target.batch ?? null;
+    if (audio) {
+      if (Number.isFinite(target.depth_ppm) && target.depth_ppm > 0) audio.playTransitDip(target.depth_ppm);
+      else audio.playSwitchClick(true);
+    }
     view.navigate(() => {
       const cycle = batchId(view.state.activeBatch);
       if (!isLive(view.state) && cycle && target.batch && cycle !== target.batch) engine.selectBatch(target.batch);
@@ -1172,9 +1210,13 @@ export function mountLiveDiagrams(root) {
           tierTotals: state.tierTotals, batches: elapsedBatches, processed: totals.processed, goal,
           replaySpeed, playing: running, live,
         });
+        const targetsPerSec = bus.fsm.getState().targetsPerSec;
         sky.fsm.setTelemetry({
-          targetsPerSec: bus.fsm.getState().targetsPerSec,
+          targetsPerSec,
           progress: goal > 0 ? totals.processed / goal : 0, replaySpeed, playing: running,
+        });
+        audio?.updateTelemetry({
+          targetsPerSec, activeWorkers: model.workers.length, live, playing: running, health: state.connState,
         });
         backdropFsm.setMotion({speed: replaySpeed, playing: running, live, utc: state.activeUtc});
         const cycle = batchId(state.activeBatch) || model.columns.at(-1)?.cycle;
@@ -1183,10 +1225,15 @@ export function mountLiveDiagrams(root) {
         backdropBatch = batch;
         const nextStages = new Map(model.workers.map(worker => [worker.lane, worker.stage]));
         const latestCycle = model.columns.at(-1)?.cycle;
-        if ((latestCycle && latestCycle !== pulseCycle) || [...nextStages].some(([lane, stage]) =>
-          workerStages.has(lane) && workerStages.get(lane) !== stage)) {
+        const advancedStage = [...nextStages].find(([lane, stage]) =>
+          workerStages.has(lane) && workerStages.get(lane) !== stage);
+        if ((latestCycle && latestCycle !== pulseCycle) || advancedStage) {
           bus.fsm.triggerBurst();
           sky.fsm.triggerStagePulse();
+          if (audio) {
+            const idx = advancedStage ? STAGES.findIndex(([id]) => id === advancedStage[1]) : 4;
+            audio.playStageStep(idx >= 0 ? idx : 0);
+          }
         }
         workerStages = nextStages;
         pulseCycle = latestCycle;
@@ -1231,12 +1278,22 @@ export function mountLiveDiagrams(root) {
   }
 
   const unsubscribe = engine.subscribe(state => {
-    if (backdropFsm && isLive(state) && state.stats.accepted > view.state.stats.accepted) {
+    const prevAccepted = view.state.stats.accepted;
+    const prevDropped = view.state.stats.dropped;
+    if (backdropFsm && isLive(state) && state.stats.accepted > prevAccepted) {
       backdropFramePending = true;
     }
     view.state = state;
     model = modelFor(state);
     counters?.updateVerification(state);
+    if (audio && isLive(state)) {
+      if (state.stats.accepted > prevAccepted) {
+        const tier = model.targets.at(-1)?.tier || 'T0';
+        audio.playFramePing({freshness: counters?.fsm.getState().freshness ?? 1, tier});
+      } else if (state.stats.dropped > prevDropped) {
+        audio.playFramePing({dropped: true});
+      }
+    }
     dirty = previewDirty = true;
     if (autoPromoteCompact && state.stats.accepted > 0) {
       autoPromoteCompact = false;
@@ -1272,6 +1329,13 @@ export function mountLiveDiagrams(root) {
       pendingLink = readLink();
       applyLink();
     }, {signal: events.signal});
+    window.addEventListener('keydown', event => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.key.toLowerCase() !== 'm') return;
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'select' || tag === 'textarea' || event.target?.isContentEditable) return;
+      audio?.toggle();
+      toolbar?.updateAudio();
+    }, {signal: events.signal});
   }
 
   function destroy() {
@@ -1280,6 +1344,7 @@ export function mountLiveDiagrams(root) {
     resize?.disconnect();
     theme.disconnect();
     if (clockInterval !== null) window.clearInterval(clockInterval);
+    audio?.destroy();
     loop.destroy();
     unsubscribe();
     engine.destroy();
@@ -1290,6 +1355,7 @@ export function mountLiveDiagrams(root) {
 
   mounted.set(root, destroy);
   window.addEventListener('pagehide', event => { if (!event.persisted) destroy(); }, {signal: events.signal});
+  audio?.start();
   loop.start();
   engine.start();
   if (historyUrl) {
