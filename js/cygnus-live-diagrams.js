@@ -964,9 +964,21 @@ function createCounters() {
   const pair = node('span', {'aria-hidden': 'true'});
   const verification = node('span', {class: 'cl-sr-only'});
   values[5].append(pair, verification);
+  const cadence = node('div', {class: 'cl-cadence', role: 'group', 'aria-label': 'Findings rate and period totals'});
+  const cadenceItems = ['FINDINGS/HR', '24H', '7D', 'PROJECT'].map(title => {
+    const item = node('span', {class: 'cl-cadence-item'});
+    const labelEl = node('span', {class: 'cl-cadence-label'}, title);
+    const valEl = node('strong', {class: 'cl-cadence-value'}, '—');
+    item.append(labelEl, valEl);
+    cadence.append(item);
+    return {item, valEl};
+  });
+  el.append(cadence);
   let goal;
   const formatter = new Intl.NumberFormat('en', {maximumFractionDigits: 0});
+  const rateFmt = new Intl.NumberFormat('en', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   const number = value => formatter.format(Math.max(0, value));
+  const formatPeriod = period => `${number(period.findings)} · ${number(period.targets)} tgt`;
 
   function update(state, {totals, goal: nextGoal, batchLabel}) {
     goal = nextGoal;
@@ -975,6 +987,20 @@ function createCounters() {
     const counts = verificationCounts(state);
     signatureCounts.setTargets({processed: counts.verified, closed: counts.dropped});
     verification.textContent = counts.text;
+    const r = state.rollups;
+    if (r) {
+      const rateText = r.rateFindingsPerHr == null ? '—' : `${rateFmt.format(r.rateFindingsPerHr)}/hr`;
+      cadenceItems[0].valEl.textContent = rateText;
+      cadenceItems[0].item.title = r.rateFindingsPerHr == null
+        ? 'No timed batches in this run yet'
+        : `${rateFmt.format(r.rateFindingsPerHr)} T1–T3 findings/hr · ${rateFmt.format(r.rateTargetsPerHr)} targets/hr across ${r.timedBatches} timed batches (${(r.elapsedSeconds / 3600).toFixed(2)} h)`;
+      cadenceItems[1].valEl.textContent = formatPeriod(r.day);
+      cadenceItems[1].item.title = `Last 24h UTC: ${number(r.day.findings)} T1–T3 findings across ${number(r.day.targets)} targets (${number(r.day.batches)} batches)`;
+      cadenceItems[2].valEl.textContent = formatPeriod(r.week);
+      cadenceItems[2].item.title = `Last 7d UTC: ${number(r.week.findings)} T1–T3 findings across ${number(r.week.targets)} targets (${number(r.week.batches)} batches)`;
+      cadenceItems[3].valEl.textContent = formatPeriod(r.project);
+      cadenceItems[3].item.title = `Entire project (${r.project.runs} runs): ${number(r.project.findings)} T1–T3 findings across ${number(r.project.targets)} targets (${number(r.project.batches)} batches)`;
+    }
   }
 
   function updateVerification(state) {

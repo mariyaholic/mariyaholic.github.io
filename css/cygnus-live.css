@@ -434,7 +434,34 @@ body.cl-page .skip:focus {
 }
 .cl-stat:nth-child(4) dd { color: var(--cl-amber); }
 .cl-stat:nth-child(5) dd { color: var(--cl-cyan); }
-.cl-stat:last-child dd { color: var(--cl-mint); }
+.cl-stat:nth-child(6) dd { color: var(--cl-mint); }
+.cl-cadence {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem 1.25rem;
+  padding: .42rem .875rem;
+  border-top: 1px solid var(--cl-grid);
+  font-size: .6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.cl-cadence-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .45rem;
+  white-space: nowrap;
+}
+.cl-cadence-label {
+  color: var(--cl-muted);
+  font-size: .6rem;
+  letter-spacing: .085em;
+}
+.cl-cadence-value {
+  color: var(--cl-ink);
+  font-weight: 500;
+}
 
 .cl-legend { font-size: .625rem; color: var(--cl-muted); }
 .cl-legend b { margin-inline-end: .22em; font-weight: 400; }
