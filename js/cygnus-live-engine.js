@@ -1,6 +1,6 @@
 export const FIXED_TOPIC = 'cygnus-astraea-live-v7-m98';
 export const FIXED_KEY_ID = 'cygnus-live-2026-11-27';
-export const PINNED_PUBKEY_SPKI_B64 = 'MCowBQYDK2VwAyEA/TsLgh2w/gsUqjwFKBCRHYyomu2hJW+6m56AKL4f+jc=';
+export const PINNED_PUBKEY_SPKI_B64 = 'MCowBQYDK2VwAyEAb5/bQEAnvnzHPS/oge7ib8Au7rX3jTVDiElduTtUFro=';
 export const MAX_ENVELOPE_BYTES = 3500;
 export const MAX_PENDING_VERIFY = 32;
 export const MAX_LIVE_RING = 512;
