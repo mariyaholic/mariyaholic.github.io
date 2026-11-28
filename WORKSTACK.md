@@ -2,16 +2,16 @@
 
 ## Open
 
-- Cygnus Live auto-promote and live batch punch fix (`fix/live-batches-and-autopromote`): Vendored updated `js/cygnus-live-diagrams.js` so full observatory auto-promotes from `v6` history to `LIVE` on first verified SSE frame and punches live batch counts in `Tabula Stellarum`.
+- GitLab Pages hosting (`feat/gitlab-pages-hosting`): Added `.gitlab-ci.yml` `pages:` job to publish static site assets (excluding agent/internal files) from `mariyaholic-group/mariyaholic.github.io` on `main`.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-diagrams.js` (full-mode live auto-promote + batch-count punch cells + real batch numbers) and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
-Next: Merge `fix/live-batches-and-autopromote` to `main` and verify live updates on `mariyaholic.github.io/cygnus-live.html`.
-Files: js/cygnus-live-diagrams.js, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
+Done: Added `.gitlab-ci.yml` for GitLab Pages deployment on `main` (copying only public HTML, media, audio, CSS, JS, data, docs, gallery, papers, and studies into `public/`) and configured `gitlab` remote (`git@gitlab.com:mariyaholic-group/mariyaholic.github.io.git`).
+Next: Merge the GitLab MR for `feat/gitlab-pages-hosting` into `main` so GitLab Pages builds and serves the site.
+Files: .gitlab-ci.yml, WORKSTACK.md
+Verify: Local dry-run of the `cp -r` script verified all paths exist; `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
 
