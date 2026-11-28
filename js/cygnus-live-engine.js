@@ -369,13 +369,37 @@ export function createLiveEngine({
         tier_totals: frame.tier_totals,
       });
     }
+    let historyTotals = null;
+    let historyProcessed = null;
+    let completedBatches = null;
+    if (recorded && frameIndex >= 0) {
+      const elapsedBatches = frames.slice(0, frameIndex + 1);
+      completedBatches = elapsedBatches;
+      const sums = {};
+      let anyCounts = false;
+      for (const batch of elapsedBatches) {
+        if (!batch?.counts) continue;
+        anyCounts = true;
+        for (const [tier, value] of Object.entries(batch.counts)) {
+          if (Number.isFinite(value)) sums[tier] = (sums[tier] ?? 0) + value;
+        }
+      }
+      if (anyCounts) {
+        historyTotals = sums;
+        historyProcessed = ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (sums[key] ?? 0), 0);
+      }
+    }
     return structuredClone({
       cursorMode, connState, activeRun, frameIndex, frameCount: frames.length, activeBatch,
       activeTarget, selectedWorkerLane, replaySpeed,
+      activeUtc: (recorded ? current?.finished_utc : current?.utc) ?? null,
+      processed: historyProcessed ?? current?.processed_targets ?? null,
+      goal: current?.target_goal ?? recorded?.summary.total_targets ?? null,
       workers: current?.workers ?? [],
       batches: recorded?.batches ?? current?.recent_batches ?? [],
+      completedBatches: completedBatches ?? current?.recent_batches ?? [],
       targets: recorded?.targets ?? current?.targets ?? [],
-      tierTotals: recorded?.summary.tier_totals ?? current?.tier_totals ?? {},
+      tierTotals: historyTotals ?? recorded?.summary.tier_totals ?? current?.tier_totals ?? {},
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,
       session: current?.session ?? null,

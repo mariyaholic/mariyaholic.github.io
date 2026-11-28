@@ -1,5 +1,6 @@
 const TAU = 2 * Math.PI;
 const DEG = Math.PI / 180;
+const FALLBACK_TARGETS_PER_SEC = 0.025;
 const MONO = 'ui-monospace, monospace';
 const PALETTE = {
   bg: '#080d12', well: '#101820', grid: '#293e44', muted: '#879ca0',
@@ -12,6 +13,8 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const unit = value => clamp(value, 0, 1);
 const mix = (from, to, amount) => from + (to - from) * amount;
 const seconds = dt => Number.isFinite(dt) ? Math.max(0, dt) : 0;
+const replayRate = speed => Number.isFinite(speed) ? clamp(speed, 1, 60) : 1;
+const utcMillis = utc => typeof utc === 'string' ? Date.parse(utc) : utc;
 const spring = (value = 0) => ({ value, velocity: 0 });
 
 function smooth(value) {
@@ -258,7 +261,6 @@ function targetColor(target, colors) {
 }
 
 const SKY_PITCH = 0.98;
-const SWEEP_SPEED = 1.05;
 
 function polarPoint(cx, cy, angle, radius) {
   return { x: cx + radius * Math.sin(angle), y: cy - radius * Math.cos(angle) };
@@ -381,22 +383,27 @@ function skySweep(ctx, colors, cx, cy, radius, bearing) {
   ctx.globalAlpha = 1;
 }
 
-function skyConduit(ctx, colors, width, height, cx, cy, radius, time, burst) {
+function skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst) {
   const track = radius + 13;
+  const source = Math.PI - 0.2;
+  const sink = 0.2;
   ctx.strokeStyle = colors.grid;
   ctx.beginPath?.();
-  ctx.arc?.(cx, cy, track, 0.2, Math.PI - 0.2);
+  ctx.arc?.(cx, cy, track, sink, source);
   ctx.stroke?.();
-  for (let i = 0; i < 3; i++) {
-    const progress = wrap(time * 0.32 + i / 3, 1);
-    const p = polarPoint(cx, cy, mix(1.5 * Math.PI - 0.2, 0.5 * Math.PI + 0.2, progress), track);
-    label(ctx, colors, i === 0 ? '◈' : '·', p.x, p.y, 10, colors.mint, 'center');
+  if (progress > 0) {
+    ctx.strokeStyle = colors.mint;
+    ctx.lineWidth = 2;
+    ctx.beginPath?.();
+    ctx.arc?.(cx, cy, track, mix(source, sink, progress), source);
+    ctx.stroke?.();
+    ctx.lineWidth = 1;
   }
   if (burst > 0) {
     ctx.globalAlpha = Math.min(1, burst * 3);
     for (let i = 0; i < 7; i++) {
-      const progress = unit((1 - burst) * 1.7 - i * 0.055);
-      const p = polarPoint(cx, cy, mix(1.5 * Math.PI - 0.2, 0.5 * Math.PI + 0.2, progress), track);
+      const pulse = unit((1 - burst) * 1.7 - i * 0.055);
+      const p = polarPoint(cx, cy, mix(source, sink, pulse) + Math.PI / 2, track);
       label(ctx, colors, '◆', p.x, p.y, 10, i % 2 ? colors.mint : colors.ink, 'center');
     }
   }
@@ -454,6 +461,9 @@ export function createAstrolabeFSM() {
   let mode = 'polar';
   let locked = null;
   let time = 0;
+  let sweepTravel = 0;
+  let sweepRate = TAU * FALLBACK_TARGETS_PER_SEC;
+  let progress = 0;
   let burst = 0;
   let previewKey = null;
   let previewSince = 0;
@@ -469,7 +479,8 @@ export function createAstrolabeFSM() {
     if (orbit.pointer) state = 'DRAGGING';
     else if (blend.value !== goal()) state = 'TRANSITIONING';
     else if (locked != null) state = 'LOCKED_ON';
-    return { state, viewMode: mode, yaw: orbit.yaw, pitch: pitch(), vx: orbit.vx, vy: orbit.vy };
+    return { state, viewMode: mode, yaw: orbit.yaw, pitch: pitch(), vx: orbit.vx, vy: orbit.vy,
+      sweepRad: wrap(sweepTravel), sweepRate, progress };
   }
 
   function projection() {
@@ -489,6 +500,12 @@ export function createAstrolabeFSM() {
 
   return {
     getState,
+    setTelemetry({ targetsPerSec = FALLBACK_TARGETS_PER_SEC, progress: nextProgress = 0,
+      replaySpeed = 1, playing = false } = {}) {
+      const throughput = Number.isFinite(targetsPerSec) ? Math.max(0, targetsPerSec) : FALLBACK_TARGETS_PER_SEC;
+      sweepRate = TAU * throughput * (playing ? replayRate(replaySpeed) : 1);
+      progress = Number.isFinite(nextProgress) ? unit(nextProgress) : 0;
+    },
     setViewMode,
     toggleViewMode: () => setViewMode(mode === 'polar' ? 'globe' : 'polar'),
     pointerDown(x, y) { orbit.pointerDown(x, y); },
@@ -514,6 +531,7 @@ export function createAstrolabeFSM() {
       if (reduced) burst = 0;
       else {
         time += dt;
+        sweepTravel += sweepRate * dt;
         burst = Math.max(0, burst - dt / 0.85);
       }
       projected = null;
@@ -544,7 +562,7 @@ export function createAstrolabeFSM() {
       targets = Array.isArray(nextTargets) ? nextTargets : [];
       const project = projection();
       projected = projectTargets(project);
-      const sweep = wrap(time * SWEEP_SPEED);
+      const sweep = wrap(sweepTravel);
       const projectedBeam = project(sweep, 0);
       const bearing = Math.atan2(projectedBeam.x - cx, cy - projectedBeam.y);
       drawStars(ctx, width, height, colors, SKY_STARS, time, { cx, cy, radius: radius + 19 });
@@ -564,9 +582,9 @@ export function createAstrolabeFSM() {
       }
       const ordered = projected.slice().sort((a, b) => a.depth - b.depth);
       for (const point of ordered) {
-        const offset = wrap(sweep - point.target.ra_deg * DEG);
-        const age = (offset > TAU - 1e-10 ? 0 : offset) / SWEEP_SPEED;
-        const excitation = age <= time ? Math.exp(-age * 3.7) : 0;
+        const separation = wrap(sweep - point.target.ra_deg * DEG);
+        const offset = separation > TAU - 1e-10 ? 0 : separation;
+        const excitation = sweepTravel > 0 && offset <= sweepTravel ? Math.exp(-offset * 3.7) : 0;
         const depthAlpha = point.visible ? 1 : 0.35;
         const color = targetColor(point.target, colors);
         ctx.fillStyle = color;
@@ -579,7 +597,7 @@ export function createAstrolabeFSM() {
         }
       }
       ctx.globalAlpha = 1;
-      skyConduit(ctx, colors, width, height, cx, cy, radius, time, burst);
+      skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst);
       if (frameLabel) label(ctx, colors, frameLabel, 7, 10, 9, colors.muted);
       if (lockPoint) {
         const strength = staticMode ? 1 : Math.max(0.22, matchesTarget(lockPoint.target, locked) ?
@@ -603,6 +621,8 @@ const BAYER = [
 ];
 
 const DEEP_DRIFT_SPEED = 0.003;
+const GMST_DEGREES_PER_DAY = 360.98564736629;
+const SIDEREAL_RATE = GMST_DEGREES_PER_DAY * DEG / 86400;
 const PULSE_DURATION = 1.2;
 const BACKDROP_LAYERS = [
   { depth: 0.32, stars: makeStars(132, 851, ['']) },
@@ -646,11 +666,11 @@ function backdropStars(ctx, width, height, colors, time, drift) {
   }
 }
 
-function backdropGrid(ctx, width, height, colors, time) {
+function backdropGrid(ctx, width, height, colors, gmstRad) {
   const cx = width / 2;
   const cy = height / 2;
-  const project = skyProjector(0, 0, 1.13 * Math.hypot(cx, cy), 1, time * 0.019, 0.83);
-  const roll = -0.36 + time * 0.009;
+  const project = skyProjector(0, 0, 1.13 * Math.hypot(cx, cy), 1, gmstRad, 0.83);
+  const roll = -0.36;
   const cos = Math.cos(roll);
   const sin = Math.sin(roll);
   function trace(wires) {
@@ -723,22 +743,37 @@ export function createBackdropFSM() {
   let driftSpeed = DEEP_DRIFT_SPEED;
   let time = 0;
   let drift = 0;
+  let utcMs = null;
+  let anchorGmst = 0;
+  let gmstRad = 0;
+  let clockRate = 0;
   let staticMode = false;
   let pulses = [];
 
   function getState() {
     const pulse = pulses.at(-1);
     const state = staticMode ? 'STATIC_REDUCED' : pulse ? 'SIGNAL_PULSE' : motion;
-    return { state, driftSpeed, pulseKind: pulse?.kind ?? null, pulseElapsed: pulse?.age ?? 0 };
+    return { state, driftSpeed, gmstRad, pulseKind: pulse?.kind ?? null, pulseElapsed: pulse?.age ?? 0 };
   }
 
   return {
     getState,
-    setMotion({ speed = 1, playing = false, live = false } = {}) {
+    setMotion({ speed = 1, playing = false, live = false, utc } = {}) {
       const replay = playing && !live;
-      const rate = Number.isFinite(speed) ? clamp(speed, 1, 60) : 1;
+      const rate = replayRate(speed);
       motion = replay ? 'WARP_REPLAY' : 'DEEP_DRIFT';
       speedGoal = DEEP_DRIFT_SPEED * (replay ? 1.6 + 1.15 * Math.log2(rate) : 1);
+      clockRate = playing ? (replay ? rate : 1) : 0;
+      const nextUtc = utcMillis(utc);
+      if (Number.isFinite(nextUtc) && (nextUtc !== utcMs || !playing)) {
+        utcMs = nextUtc;
+        const jd = utcMs / 86400000 + 2440587.5;
+        anchorGmst = wrap(280.46061837 + GMST_DEGREES_PER_DAY * (jd - 2451545.0), 360) * DEG;
+        gmstRad = anchorGmst;
+      } else if (utc === null) {
+        utcMs = null;
+        gmstRad = anchorGmst = 0;
+      }
     },
     triggerPulse(kind) {
       if (staticMode || (kind !== 'frame' && kind !== 'batch')) return;
@@ -753,11 +788,13 @@ export function createBackdropFSM() {
       staticMode = reduced;
       if (reduced) {
         time = drift = driftSpeed = 0;
+        gmstRad = anchorGmst;
         pulses = [];
         return;
       }
       dt = seconds(dt);
       time += dt;
+      if (utcMs !== null) gmstRad = wrap(gmstRad + SIDEREAL_RATE * clockRate * dt);
       const adjustment = -Math.expm1(-3 * dt);
       drift += speedGoal * dt + (driftSpeed - speedGoal) * adjustment / 3;
       driftSpeed = mix(driftSpeed, speedGoal, adjustment);
@@ -774,7 +811,7 @@ export function createBackdropFSM() {
         if (width < 24 || height < 24) return;
         backdropDust(ctx, width, height, colors, time);
         backdropStars(ctx, width, height, colors, time, drift);
-        backdropGrid(ctx, width, height, colors, time);
+        backdropGrid(ctx, width, height, colors, gmstRad);
         if (pulses.length) backdropPulses(ctx, width, height, colors, pulses);
       } finally {
         ctx.restore?.();
@@ -1169,8 +1206,50 @@ export function createTransitFSM() {
 }
 
 const STAGES = ['fetch', 'screen', 'null', 't2_vet', 'deliver'];
+const TIER_KEYS = ['T0', 'T1', 'T2', 'T3', 'closed', 'incomplete'];
 const BUS_BURST = 0.7;
 const DOT_SPACING = 7;
+
+function pipelineMetrics({ tierTotals, batches, processed, goal } = {}) {
+  const batchTotals = TIER_KEYS.map(() => 0);
+  const count = (counts, key) => Number.isFinite(counts?.[key]) ? Math.max(0, counts[key]) : 0;
+  let timedTargets = 0;
+  let elapsed = 0;
+  for (const batch of Array.isArray(batches) ? batches : []) {
+    let targets = 0;
+    for (const [index, key] of TIER_KEYS.entries()) {
+      const value = count(batch?.counts, key);
+      batchTotals[index] += value;
+      targets += value;
+    }
+    // The history exporter uses zero for unavailable batch durations.
+    if (Number.isFinite(batch?.elapsed_s) && batch.elapsed_s > 0) {
+      timedTargets += targets;
+      elapsed += batch.elapsed_s;
+    }
+  }
+  const hasTierTotals = tierTotals && TIER_KEYS.some(key => Object.hasOwn(tierTotals, key));
+  const totals = hasTierTotals ? TIER_KEYS.map(key => count(tierTotals, key)) : batchTotals;
+  const [t0, t1, t2, t3, closed, incomplete] = totals;
+  const candidates = t1 + t2 + t3;
+  const complete = t0 + candidates + closed;
+  const observed = complete + incomplete;
+  const rate = elapsed > 0 ? timedTargets / elapsed : NaN;
+  const targetsPerSec = Number.isFinite(rate) && rate >= 0 ? rate : FALLBACK_TARGETS_PER_SEC;
+  if (observed === 0) {
+    return {
+      stageLoads: [0, 0, 0, 0, 0],
+      targetsPerSec,
+    };
+  }
+  const done = Number.isFinite(processed) ? processed : complete;
+  const fetch = goal > 0 ? clamp(done / goal, 0.15, 1) : 1;
+  const screen = (observed - incomplete) / observed;
+  return {
+    stageLoads: [fetch, screen, complete / observed, candidates / observed, screen],
+    targetsPerSec,
+  };
+}
 
 function busStage(worker) {
   return STAGES.indexOf(worker.stage);
@@ -1204,60 +1283,56 @@ function makeDotGrid(ctx, width, height, color) {
   return canvas;
 }
 
-function busBackground(ctx, width, height, colors, time, grid) {
-  ctx.globalAlpha = 0.12 + 0.05 * (1 + Math.sin(1.8 * time));
+function busBackground(ctx, width, height, colors, grid) {
+  ctx.globalAlpha = 0.17;
   if (grid) {
     ctx.drawImage(grid, 0, 0, width, height);
   } else {
     drawDotGrid(ctx, width, height, colors.mint);
   }
-  const span = width + height + 100;
-  const crest = wrap(time * 72, span) - 50;
-  ctx.fillStyle = colors.mint;
-  for (let y = 4; y < height; y += DOT_SPACING) {
-    const left = Math.max(4, 4 + Math.ceil((crest - y - 40 - 4) / DOT_SPACING) * DOT_SPACING);
-    const right = Math.min(width, crest - y + 40);
-    for (let x = left; x < right; x += DOT_SPACING) {
-      ctx.globalAlpha = 0.22 * (1 - Math.abs(x + y - crest) / 40);
-      ctx.fillRect?.(x, y, 1, 1);
-    }
-  }
   ctx.globalAlpha = 1;
 }
 
-function standbyBus(ctx, width, height, colors, time) {
+function standbyBus(ctx, width, height, colors, stageLoads, phase) {
   const start = width * 0.14;
   const span = width * 0.82;
-  const y = height * 0.65;
-  const sweep = wrap(time * 0.48, 1);
-  const waveHeight = Math.min(10, height * 0.14);
-  for (let stage = 0; stage < STAGES.length; stage++) {
-    const pStage = (stage + 0.5) / STAGES.length;
-    const x = start + span * pStage;
+  const pitch = span / STAGES.length;
+  const baseline = height * 0.84;
+  const scale = height * 0.46;
+  for (const [stage, load] of stageLoads.entries()) {
+    const x = start + pitch * (stage + 0.5);
     ctx.globalAlpha = 0.36;
     ctx.strokeStyle = colors.grid;
     line(ctx, x, height * 0.32, x, height * 0.91);
-    const hit = Math.exp(-36 * (pStage - sweep) ** 2);
-    const barW = Math.max(14, (span / STAGES.length) * 0.42);
-    ctx.globalAlpha = 0.24 + hit * 0.62;
-    ctx.fillStyle = hit > 0.35 ? colors.mint : colors.amber;
-    ctx.fillRect?.(x - barW / 2, height * 0.38, barW, 3);
-    ctx.globalAlpha = 0.16 + hit * 0.45;
-    ctx.fillRect?.(x - barW / 2, height * 0.84, barW, 2);
+    const barWidth = Math.min(14, pitch * 0.42);
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = colors.amber;
+    ctx.fillRect?.(x - barWidth / 2, baseline - load * scale, barWidth, load * scale);
+  }
+
+  function traceY(p) {
+    const position = clamp(p * STAGES.length - 0.5, 0, STAGES.length - 1);
+    const stage = Math.min(Math.floor(position), STAGES.length - 2);
+    const load = mix(stageLoads[stage], stageLoads[stage + 1], smooth(position - stage));
+    return baseline - scale * load;
+  }
+
+  function trace(from, to, segments) {
+    ctx.beginPath?.();
+    ctx.moveTo?.(start + span * from, traceY(from));
+    for (let i = 1; i <= segments; i++) {
+      const p = mix(from, to, i / segments);
+      ctx.lineTo?.(start + span * p, traceY(p));
+    }
+    ctx.stroke?.();
   }
   ctx.strokeStyle = colors.mint;
-  ctx.globalAlpha = 0.75;
-  ctx.beginPath?.();
-  for (let i = 0; i <= 80; i++) {
-    const p = i / 80;
-    const distance = p - sweep;
-    const trace = y - waveHeight * Math.exp(-95 * distance ** 2) * Math.sin(distance * 122);
-    if (i === 0) ctx.moveTo?.(start, trace);
-    else ctx.lineTo?.(start + span * p, trace);
-  }
-  ctx.stroke?.();
+  ctx.globalAlpha = 0.55;
+  trace(0, 1, 80);
+  ctx.globalAlpha = 0.94;
+  if (phase > 0) trace(Math.max(0, phase - 0.12), phase, 12);
   ctx.fillStyle = colors.mint;
-  circle(ctx, start + span * sweep, y, 2.2, true);
+  circle(ctx, start + span * phase, traceY(phase), 2.2, true);
   ctx.globalAlpha = 1;
 }
 
@@ -1310,7 +1385,7 @@ function laneBox(ctx, colors, rect, selected) {
   }
 }
 
-function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, time, index) {
+function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, stageProgress) {
   const { rect, registers } = layout;
   const selected = selectedLane != null && selectedLane === worker.lane;
   const emphasis = selectedLane == null || selected ? 1 : 0.56;
@@ -1326,9 +1401,8 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, time, in
     ctx.fillStyle = active ? colors.mint : colors.grid;
     ctx.fillRect?.(x, y, width, height);
     if (!active) continue;
-    const wave = 0.5 + 0.5 * Math.sin(time * 14 - stage * 1.43 + index);
-    ctx.globalAlpha = emphasis * (0.61 + wave * 0.27);
-    ctx.fillRect?.(x, y, width * (0.35 + 0.65 * wave), height);
+    ctx.globalAlpha = emphasis * 0.88;
+    ctx.fillRect?.(x, y, width * (stage < lastStage ? 1 : stageProgress), height);
   }
 
   if (lastStage >= 0) {
@@ -1341,7 +1415,7 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, time, in
     ctx.lineWidth = 1;
     const packets = lastStage >= 2 ? 3 : 1;
     for (let i = 0; i < packets; i++) {
-      const travel = wrap(time * (0.53 - lastStage * 0.045) + i / packets + index * 0.19, 1);
+      const travel = wrap(phase + i / packets, 1);
       const glyph = end - start > 80 ? (i === 0 ? '──◈──▶' : '▪▫▪') : '◈';
       const margin = glyph === '◈' ? 4 : 18;
       const x = mix(start + margin, Math.max(start + margin, end - margin), travel);
@@ -1367,19 +1441,23 @@ export function createBusFSM() {
   let workers = [];
   let selectedLane = null;
   let batchCount = null;
-  let stages = new Map();
+  let lanes = new Map();
   let burst = 0;
-  let time = 0;
+  let phase = 0;
+  let { stageLoads, targetsPerSec } = pipelineMetrics();
+  let speed = 1;
   let dotGridKey = null;
   let dotGrid = null;
   let dotCanvas = null;
+  let activeClock = true;
+  let lastWallNow = null;
 
   function getState() {
     let state = 'ACTIVE_STREAM';
     if (!workers.length) state = 'WAITING_TELEMETRY';
     else if (burst > 0) state = 'STAGE_TRANSITION_BURST';
     else if (workers.some(worker => worker.lane === selectedLane)) state = 'LANE_FOCUSED';
-    return { state, selectedLane, batchCount, burst };
+    return { state, selectedLane, batchCount, burst, stageLoads: stageLoads.slice(), targetsPerSec, phase };
   }
 
   function triggerBurst() {
@@ -1388,22 +1466,45 @@ export function createBusFSM() {
 
   return {
     getState,
-    updateWorkers(next, lane, batches) {
+    updateWorkers(next, lane, batches, metrics) {
       workers = Array.isArray(next) ? next.filter(worker => worker?.lane != null) : [];
       selectedLane = lane ?? null;
-      const changed = workers.some(worker => stages.has(worker.lane) && stages.get(worker.lane) !== worker.stage);
+      if (metrics) {
+        ({ stageLoads, targetsPerSec } = pipelineMetrics(metrics));
+        speed = metrics.playing ? replayRate(metrics.replaySpeed) : 1;
+        if (metrics.live !== undefined || metrics.playing !== undefined) {
+          activeClock = Boolean(metrics.live || metrics.playing);
+          if (!activeClock) lastWallNow = null;
+        }
+      }
+      const changed = workers.some(worker => lanes.has(worker.lane) && lanes.get(worker.lane).stage !== worker.stage);
       const completed = Number.isFinite(batches) && batchCount != null && batches > batchCount;
       if (Number.isFinite(batches)) batchCount = batches;
-      stages = new Map(workers.map(worker => [worker.lane, worker.stage]));
+      lanes = new Map(workers.map(({ lane, stage, target }) => {
+        const previous = lanes.get(lane);
+        const sameStage = previous && previous.stage === stage && previous.target === target;
+        const stageElapsed = sameStage ? previous.stageElapsed : 0;
+        return [lane, { stage, target, stageElapsed }];
+      }));
       if (!workers.length) burst = 0;
       else if (changed || completed) triggerBurst();
     },
     triggerBurst,
-    step(dt, reduced = false) {
+    step(dt, reduced = false, now = null) {
       dt = seconds(dt);
-      if (reduced) burst = 0;
-      else {
-        time += dt;
+      const wallDt = activeClock && Number.isFinite(now) ?
+        (lastWallNow == null ? dt : Math.max(0, (now - lastWallNow) / 1000)) : dt;
+      if (reduced) {
+        burst = 0;
+        lastWallNow = null;
+      } else {
+        if (activeClock) {
+          if (Number.isFinite(now)) lastWallNow = now;
+          phase = wrap(phase + targetsPerSec * dt * speed, 1);
+          for (const lane of lanes.values()) lane.stageElapsed += wallDt * speed;
+        } else {
+          lastWallNow = null;
+        }
         burst = Math.max(0, burst - dt);
         if (burst < 1e-9) burst = 0;
       }
@@ -1421,12 +1522,17 @@ export function createBusFSM() {
         dotCanvas = ctx.canvas ?? ctx;
         dotGrid = makeDotGrid(ctx, width, height, colors.mint);
       }
-      busBackground(ctx, width, height, colors, time, dotGrid);
+      busBackground(ctx, width, height, colors, dotGrid);
       const rows = Array.isArray(drawn) ? drawn.filter(worker => worker?.lane != null) : [];
-      if (!rows.length) standbyBus(ctx, width, height, colors, time);
+      if (!rows.length) standbyBus(ctx, width, height, colors, stageLoads, phase);
+      const estimatedStageSeconds = targetsPerSec > 0 ? clamp(1 / (targetsPerSec * STAGES.length), 2, 60) : 60;
       for (const [index, worker] of rows.entries()) {
         const layout = laneGeometry(lanesRects, worker, index, width, height, rows.length);
-        paintBusLane(ctx, colors, layout, worker, focus, burst, time, index);
+        const lane = lanes.get(worker.lane);
+        const sameStage = lane && lane.stage === worker.stage && lane.target === worker.target;
+        const elapsed = sameStage ? lane.stageElapsed : 0;
+        const progress = clamp(elapsed / estimatedStageSeconds, 0.08, 0.98);
+        paintBusLane(ctx, colors, layout, worker, focus, burst, phase, progress);
       }
       ctx.restore?.();
     },
@@ -1499,36 +1605,68 @@ export function createPunchCardFSM() {
 
 const METRICS = ['processed', 'batches', 'T0', 'T1', 'T2', 'T3', 'closed'];
 const HEALTH_STATES = ['CONNECTING', 'FRESH', 'STALE', 'OFFLINE'];
-
-function carrier(p) {
-  const cycle = wrap(p, 1);
-  return Math.sin(cycle * TAU * 3) * (0.24 + 0.2 * Math.cos(cycle * TAU));
-}
-
-const ECG_POINTS = [
-  [0, 0], [0.13, 0], [0.18, 0.1], [0.23, 0], [0.37, 0], [0.4, -0.18],
-  [0.43, 1], [0.46, -0.37], [0.51, 0], [0.62, 0], [0.7, 0.2], [0.81, 0], [1, 0],
-];
-function heartbeat(p) {
-  const cycle = wrap(p, 1);
-  for (let i = 1; i < ECG_POINTS.length; i++) {
-    const [right, next] = ECG_POINTS[i];
-    if (cycle <= right) {
-      const [left, previous] = ECG_POINTS[i - 1];
-      return mix(previous, next, (cycle - left) / (right - left));
-    }
-  }
-  return 0;
-}
+const TELEMETRY_SAMPLES = 64;
 
 export function createTelemetryFSM() {
   let state = 'CONNECTING';
-  let time = 0;
-  let healthAge = 0;
+  let now = null;
+  let healthSince = 0;
+  let sampledAt = 0;
+  let lastVerifiedMs = null;
+  let expectedIntervalMs = 360_000;
+  let verified = 0;
+  let dropped = 0;
+  let head = 0;
+  const ring = new Float64Array(TELEMETRY_SAMPLES);
   const counters = METRICS.map(key => ({ key, target: 0, value: 0, velocity: 0 }));
 
+  function freshnessAt(at) {
+    if (!Number.isFinite(lastVerifiedMs)) return 0;
+    return Math.exp(-Math.max(0, at - lastVerifiedMs) / expectedIntervalMs);
+  }
+
+  function signalAt(at, health = state) {
+    return health === 'CONNECTING' ? unit((at - healthSince) / expectedIntervalMs) : 0.5 * freshnessAt(at);
+  }
+
+  function record(value) {
+    ring[head] = value;
+    head = (head + 1) % ring.length;
+  }
+
+  function advanceClock(next) {
+    if (now === null || next < now) {
+      healthSince = sampledAt = next;
+    }
+    now = next;
+    // The trace spans two expected heartbeats at the baseline sampling cadence.
+    const spacing = 2 * expectedIntervalMs / ring.length;
+    const due = Math.floor((next - sampledAt) / spacing);
+    for (let i = Math.max(1, due - ring.length + 1); i <= due; i++) {
+      record(signalAt(sampledAt + i * spacing));
+    }
+    sampledAt += due * spacing;
+  }
+
   return {
-    getState: () => ({ state }),
+    getState: () => ({
+      state, freshness: freshnessAt(now ?? 0),
+      samples: Array.from(ring, (_, i) => ring[(head + i) % ring.length]),
+    }),
+    setMetrics({ lastVerifiedUtc, expectedIntervalS, verified: nextVerified, dropped: nextDropped, nowMs } = {}) {
+      if (Number.isFinite(nowMs)) advanceClock(nowMs);
+      if (lastVerifiedUtc !== undefined) lastVerifiedMs = utcMillis(lastVerifiedUtc);
+      if (Number.isFinite(expectedIntervalS) && expectedIntervalS > 0) expectedIntervalMs = expectedIntervalS * 1000;
+      const baseline = 0.5 * freshnessAt(now ?? 0);
+      if (Number.isFinite(nextVerified)) {
+        if (nextVerified > verified) record(baseline + 0.45 * (nextVerified - verified));
+        verified = nextVerified;
+      }
+      if (Number.isFinite(nextDropped)) {
+        if (nextDropped > dropped) record(baseline - (nextDropped - dropped));
+        dropped = nextDropped;
+      }
+    },
     setTargets(metrics) {
       for (const axis of counters) {
         const value = metrics?.[axis.key];
@@ -1537,15 +1675,16 @@ export function createTelemetryFSM() {
     },
     setHealth(next) {
       if (HEALTH_STATES.includes(next) && next !== state) {
-        healthAge = 0;
+        healthSince = now ?? 0;
         state = next;
       }
     },
-    step(dt, reduced = false) {
+    step(dt, reduced = false, nowMs) {
       dt = seconds(dt);
-      if (!reduced) {
-        time += dt;
-        healthAge += dt;
+      if (Number.isFinite(nowMs)) advanceClock(nowMs);
+      else if (!reduced && dt > 0) {
+        if (now === null) advanceClock(0);
+        advanceClock(now + dt * 1000);
       }
       for (const axis of counters) {
         const before = axis.value;
@@ -1572,21 +1711,17 @@ export function createTelemetryFSM() {
         ctx.globalAlpha = 0.74;
         for (let x = 2; x < width; x += 8) line(ctx, x, mid, Math.min(x + 4, width), mid);
       } else {
-        const fade = Math.exp(-healthAge * 0.72);
-        const range = Math.max(1, width / 63);
-        const amplitude = height * 0.43;
-        const sample = health === 'CONNECTING' ? x => carrier(x * range + time * 0.75) :
-          health === 'FRESH' ? x => heartbeat(x * range + time * 0.92) :
-            x => heartbeat(x * range * 0.68 + time * 0.41) * 0.5 * fade;
+        const amplitude = height * 0.39;
+        const y = value => mid - amplitude * clamp(value, -1, 1);
+        const end = y(signalAt(now ?? 0, health));
         const ink = health === 'FRESH' ? colors.mint : colors.amber;
         ctx.strokeStyle = ink;
         ctx.beginPath?.();
-        ctx.moveTo?.(0, mid - amplitude * sample(0));
-        const samples = Math.max(48, Math.min(500, Math.ceil(width)));
-        for (let i = 1; i <= samples; i++) {
-          const t = i / samples;
-          ctx.lineTo?.(t * width, mid - amplitude * sample(t));
+        ctx.moveTo?.(0, y(ring[head]));
+        for (let i = 1; i < ring.length; i++) {
+          ctx.lineTo?.(i / ring.length * width, y(ring[(head + i) % ring.length]));
         }
+        ctx.lineTo?.(width, end);
         ctx.lineWidth = 3;
         ctx.globalAlpha = 0.17;
         ctx.stroke?.();
@@ -1594,7 +1729,7 @@ export function createTelemetryFSM() {
         ctx.globalAlpha = 1;
         ctx.stroke?.();
         ctx.fillStyle = ink;
-        circle(ctx, Math.max(0, width - 2), mid - amplitude * sample(1), 1.8, true);
+        circle(ctx, Math.max(0, width - 2), end, 1.8, true);
       }
       ctx.restore?.();
     },
