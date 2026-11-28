@@ -2,6 +2,7 @@ import {createLiveEngine, parseDeepLink, formatDeepLink} from './cygnus-live-eng
 import {
   createAnimLoop,
   createAstrolabeFSM,
+  createBackdropFSM,
   createTransitFSM,
   createBusFSM,
   createPunchCardFSM,
@@ -19,7 +20,6 @@ const OUTCOMES = {
 const STAGES = [['fetch', 'FETCH'], ['screen', 'SCREEN'], ['null', 'NULL'], ['t2_vet', 'T2 VET'], ['deliver', 'DELIVER']];
 const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', 'ink', 'muted',
   't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
-const PAGE_SIZE = 12;
 
 function node(tag, attrs = {}, label) {
   const el = document.createElement(tag);
@@ -51,10 +51,10 @@ function palette(root) {
   return Object.fromEntries(TOKENS.map(name => [name, style.getPropertyValue(`--cl-${name}`).trim()]));
 }
 
-function surface(canvasEl) {
+function surface(canvasEl, maxDpr = Infinity) {
   const bounds = canvasEl.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return null;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const width = Math.round(bounds.width * dpr);
   const height = Math.round(bounds.height * dpr);
   if (canvasEl.width !== width) canvasEl.width = width;
@@ -118,9 +118,11 @@ function outcome(target) {
   return Object.hasOwn(OUTCOMES, target.tier) ? target.tier : 'incomplete';
 }
 
-function targetLabel(target) {
+function targetLabel(target, includeDisposition = true) {
   const id = target.tic == null ? target.slug : `TIC ${target.tic}`;
-  return `${targetName(target)} · ${id} · ${target.tier || 'Tier unavailable'} · ${target.disposition || 'Disposition unavailable'}`;
+  const tier = target.tier || (includeDisposition ? 'Tier unavailable' : '—');
+  const label = `${targetName(target)} · ${id} · ${tier}`;
+  return includeDisposition ? `${label} · ${target.disposition || 'Disposition unavailable'}` : label;
 }
 
 function formatPpm(value) {
@@ -247,7 +249,7 @@ function createPunchCard(view, fullUrl) {
     view.requestPaint();
   }, {passive: true, signal: view.events.signal});
   const cellTargets = new WeakMap();
-  const empty = node('p', {}, 'Waiting for recorded targets.');
+  const empty = node('p', {}, compact ? 'Waiting for recorded targets.' : 'NO TARGETS');
   let columns = [];
   let revealed = null;
   let geometry;
@@ -371,8 +373,8 @@ function createPunchCard(view, fullUrl) {
   }
 
   function updatePreview(current, hoveredCell) {
-    preview.textContent = current ? targetLabel(current) :
-      (compact ? 'Select a target to open it in the observatory.' : 'Hover or focus to preview. Select to pin.');
+    const idle = compact ? 'Select a target to open it in the observatory.' : '—';
+    preview.textContent = current ? targetLabel(current, compact) : idle;
     fsm.setHoverCell(cellKey(hoveredCell));
     fsm.setPinnedCell(cellKey(view.pinned));
   }
@@ -408,7 +410,8 @@ function createPunchCard(view, fullUrl) {
     if (!well.hasAttribute('data-drawn')) well.setAttribute('data-drawn', '');
     const {ctx} = p;
     geometry ??= measure(p);
-    fill(p, 0, 0, p.width, p.height, colors.well);
+    if (compact) fill(p, 0, 0, p.width, p.height, colors.well);
+    else ctx.clearRect(0, 0, p.width, p.height);
     for (const {x, y, width, height, active} of geometry.headers) {
       if (height <= 0 || x + width <= 0 || x >= p.width) continue;
       const top = Math.max(0, y + height);
@@ -459,7 +462,7 @@ function createBus(view) {
   const layer = canvas(true);
   const grid = node('div', {class: 'cl-bus-grid cl-bus-head', 'aria-hidden': 'true'});
   const lanes = node('div', {class: 'cl-bus-rows'});
-  const empty = node('p', {class: 'cl-caption'}, 'Waiting for worker telemetry.');
+  const empty = node('p', {class: 'cl-caption'}, 'NO ACTIVE WORKERS');
   grid.append(node('span', {}, 'LANE'), ...STAGES.map(([, name]) => node('span', {}, name)));
   well.append(layer, grid, lanes);
   el.append(well, empty);
@@ -511,6 +514,7 @@ function createBus(view) {
     }));
     fsm.paint(ctx, width, height, {
       colors, lanesRects: geometry, workers: view.model.workers, selectedLane: view.state.selectedWorkerLane,
+      transparent: true,
     });
   }
 
@@ -529,16 +533,14 @@ function createAstrolabe(view) {
   const plate = canvas();
   const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Drag to orbit');
   const foot = node('div', {class: 'cl-sky-foot'});
-  const label = node('label', {class: 'cl-sky-select'}, 'Sky target');
-  const picker = node('select');
-  const emptyOption = node('option', {value: '', disabled: ''}, 'Select a plotted target');
+  const picker = node('select', {class: 'cl-sky-select', 'aria-label': 'Sky target'});
+  const emptyOption = node('option', {value: '', disabled: ''}, 'TARGET // —');
   const choices = node('optgroup', {label: 'Plotted targets'});
   const position = node('span', {class: 'cl-coordinates'});
   picker.append(emptyOption, choices);
-  label.append(picker);
   well.append(plate, hint);
   head.append(mode);
-  foot.append(label, position);
+  foot.append(picker, position);
   el.append(well, foot);
   let targets = [];
 
@@ -586,13 +588,13 @@ function createAstrolabe(view) {
   }
 
   function updatePreview(target) {
-    position.textContent = target ? coordinates(target) : 'ICRS · select a target for coordinates';
+    position.textContent = target ? coordinates(target) : 'ICRS J2015.5';
   }
 
   function paint(colors, hovered) {
     const p = surface(plate);
     if (p) fsm.paint(p.ctx, p.width, p.height, {
-      colors, targets, selected: view.pinned, hovered, frameLabel: frameLabel(view.state),
+      colors, targets, selected: view.pinned, hovered, frameLabel: frameLabel(view.state), transparent: true,
     });
   }
 
@@ -651,11 +653,12 @@ function createInspector(view) {
     const selected = view.model.visible.findIndex(row => cellKey(row) === cellKey(view.pinned));
     prev.disabled = selected <= 0;
     next.disabled = selected >= view.model.visible.length - 1;
-    title.textContent = target ? targetName(target) : 'Choose a target';
+    title.textContent = target ? targetName(target) : '';
+    title.hidden = !target;
     measurements.hidden = !target;
     fsm.setTarget(target ?? null);
     if (!target) {
-      caption.textContent = 'Select a plotted or recorded target to view its measurements.';
+      caption.textContent = 'NO TARGET';
       return;
     }
     const depth = formatPpm(target.depth_ppm);
@@ -673,14 +676,12 @@ function createInspector(view) {
     } else {
       values[5].textContent = 'Unavailable';
     }
-    caption.textContent = target.depth_ppm > 0 ?
-      'Illustrated transit and modeled light curve from the recorded depth.' :
-      'The transit model requires a positive recorded depth.';
+    caption.textContent = target.depth_ppm > 0 ? '√δ DISK MODEL' : 'POSITIVE DEPTH REQUIRED';
   }
 
   function paint(colors, target) {
     const p = surface(plate);
-    if (p) fsm.paint(p.ctx, p.width, p.height, {colors, target});
+    if (p) fsm.paint(p.ctx, p.width, p.height, {colors, target, transparent: true});
   }
 
   return {el, surface: well, fsm, update, paint};
@@ -689,17 +690,19 @@ function createInspector(view) {
 function createToolbar(view) {
   const el = node('div', {class: 'cl-toolbar', role: 'group', 'aria-label': 'Observatory playback'});
   const controls = node('div', {class: 'cl-controls'});
-  const modeBadge = node('span', {class: 'cl-badge cl-mode-badge'});
-  const play = button('PLAY', () => view.navigate(() =>
+  const rocker = node('div', {class: 'cl-badge cl-mode-switch', role: 'group', 'aria-label': 'Telemetry channel'});
+  const liveTab = button('LIVE', () => view.navigate(() => view.engine.goLive()));
+  const replayTab = button('REPLAY', () => {
+    if (isLive(view.state)) view.navigate(() => view.engine.pause());
+  });
+  rocker.append(liveTab, replayTab);
+  const play = button('▶', () => view.navigate(() =>
     playing(view.state) ? view.engine.pause() : view.engine.playReplay()), {class: 'cl-play'});
   const speed = node('div', {class: 'cl-speed', role: 'group', 'aria-label': 'Replay speed'});
   const rates = [1, 5, 20, 60].map(mult => {
     const control = button(`${mult}x`, () => view.navigate(() => view.engine.setSpeed(mult)));
     speed.append(control);
     return [mult, control];
-  });
-  const goLive = button('LIVE', () => view.navigate(() => view.engine.goLive()), {
-    class: 'cl-live-button', 'aria-label': 'Go live',
   });
   const run = node('label', {class: 'cl-run'}, 'Run');
   const select = node('select');
@@ -713,6 +716,7 @@ function createToolbar(view) {
   const clock = node('time', {'aria-label': 'Current UTC time'});
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
+  const integrity = node('div', {class: 'cl-integrity'});
   let scrubbing = false;
   let pointer = false;
   let clockSecond = -1;
@@ -721,8 +725,9 @@ function createToolbar(view) {
   run.append(select);
   track.append(progress, slider);
   scrub.append(track, frame);
-  health.append(clock, waveform, healthBadge, security);
-  controls.append(modeBadge, goLive, play, speed, run);
+  integrity.append(healthBadge, security);
+  health.append(clock, waveform, integrity);
+  controls.append(rocker, play, speed, run);
   el.append(controls, scrub, health);
 
   select.addEventListener('change', () => view.navigate(() => {
@@ -768,11 +773,13 @@ function createToolbar(view) {
   function update() {
     const state = view.state;
     const live = isLive(state);
-    modeBadge.textContent = live ? 'LIVE' : 'REPLAY';
-    modeBadge.dataset.mode = live ? 'live' : 'replay';
-    play.textContent = playing(state) ? 'PAUSE' : 'PLAY';
-    play.disabled = !playing(state) && state.frameCount < 2;
-    goLive.disabled = live;
+    rocker.dataset.mode = live ? 'live' : 'replay';
+    liveTab.setAttribute('aria-pressed', String(live));
+    replayTab.setAttribute('aria-pressed', String(!live));
+    const running = playing(state);
+    play.textContent = running ? '❚❚' : '▶';
+    play.setAttribute('aria-label', running ? 'Pause replay' : 'Play replay');
+    play.disabled = !running && state.frameCount < 2;
     for (const [mult, control] of rates) {
       control.setAttribute('aria-pressed', String(mult === state.replaySpeed));
     }
@@ -809,7 +816,7 @@ function createToolbar(view) {
     updateHealth(healthBadge, state);
     const verified = state.stats.accepted > 0;
     security.dataset.verified = String(verified);
-    security.textContent = verified ? 'ED25519 VERIFIED' : 'ED25519 STANDBY';
+    security.textContent = verified ? '· ED25519' : '· STANDBY';
   }
 
   function paint(colors, fsm) {
@@ -821,7 +828,7 @@ function createToolbar(view) {
       clockSecond = second;
     }
     const p = surface(waveform);
-    if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState});
+    if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState, transparent: true});
   }
 
   return {el, update, paint};
@@ -936,88 +943,6 @@ function createSummary(view, fullUrl) {
   return {el, update};
 }
 
-function createTargetTable(view) {
-  const el = node('details', {class: 'cl-panel cl-targets'});
-  const summary = node('summary');
-  const body = node('div', {class: 'cl-targets-body'});
-  const clear = button('Clear batch filter', () => view.navigate(() => view.engine.selectBatch(null)));
-  const wrap = node('div', {class: 'cl-table-wrap'});
-  const table = node('table');
-  const caption = node('caption');
-  const heading = node('tr');
-  heading.append(...['Target', 'Disposition', 'Batch', 'Depth (ppm)'].map(column =>
-    node('th', {scope: 'col'}, column)));
-  const thead = node('thead');
-  thead.append(heading);
-  const tbody = node('tbody');
-  table.append(caption, thead, tbody);
-  wrap.append(table);
-  const step = node('div', {class: 'cl-step', role: 'group', 'aria-label': 'Target pages'});
-  const pageNumber = node('span');
-  const prev = button('Previous', () => view.navigate(() => changePage(-1)));
-  const next = button('Next', () => view.navigate(() => changePage(1)));
-  step.append(prev, pageNumber, next);
-  body.append(clear, wrap, step);
-  el.append(summary, body);
-  let page = 0;
-  let filter;
-  let selection;
-  const rowTargets = new WeakMap();
-
-  function changePage(delta) {
-    page += delta;
-    update(view.model);
-    // Keep the navigation operable when the activated control reaches an end.
-    if (document.activeElement === document.body) (delta < 0 ? next : prev).focus();
-  }
-
-  function update(model) {
-    const key = [runId(view.state.activeRun), batchId(view.state.activeBatch), view.state.selectedWorkerLane].join('|');
-    const changedFilter = key !== filter;
-    if (changedFilter) page = 0;
-    filter = key;
-    const {visible} = model;
-    const pinned = cellKey(view.pinned);
-    if (changedFilter || pinned !== selection) {
-      const index = visible.findIndex(target => cellKey(target) === pinned);
-      if (index >= 0) page = Math.floor(index / PAGE_SIZE);
-      selection = pinned;
-    }
-    summary.textContent = `Target Ledger · ${visible.length} targets`;
-    clear.hidden = view.state.activeBatch == null;
-    const pages = Math.ceil(visible.length / PAGE_SIZE);
-    page = Math.max(0, Math.min(page, pages - 1));
-    prev.disabled = page === 0;
-    next.disabled = page >= pages - 1;
-    pageNumber.textContent = pages ? `Page ${page + 1}/${pages}` : 'Page 0/0';
-    const start = page * PAGE_SIZE;
-    caption.textContent = visible.length ? `${start + 1}–${Math.min(start + PAGE_SIZE, visible.length)} of ${visible.length} targets` :
-      'No targets in this view.';
-    keyed(tbody, visible.slice(start, start + PAGE_SIZE), cellKey, () => {
-      const row = node('tr');
-      const targetCell = node('th', {scope: 'row'});
-      const pin = button('', () => view.pin(rowTargets.get(row)));
-      view.bindPreview(pin, () => rowTargets.get(row));
-      targetCell.append(pin);
-      row.append(targetCell, node('td'), node('td'), node('td'));
-      return row;
-    }, (row, target) => {
-      rowTargets.set(row, target);
-      const [name, disposition, batch, depth] = row.children;
-      const control = name.firstElementChild;
-      control.textContent = targetName(target);
-      control.setAttribute('aria-label', targetLabel(target));
-      row.dataset.selected = String(cellKey(target) === pinned);
-      control.setAttribute('aria-pressed', row.dataset.selected);
-      disposition.textContent = [target.tier, target.disposition].filter(Boolean).join(' · ') || '—';
-      batch.textContent = target.batch || '—';
-      depth.textContent = formatPpm(target.depth_ppm) ?? '—';
-    });
-  }
-
-  return {el, update};
-}
-
 function modelFor(state) {
   const workers = list(state.workers);
   const targets = list(state.targets);
@@ -1044,6 +969,8 @@ export function mountLiveDiagrams(root) {
   const engine = createLiveEngine({historyUrl});
   const events = new AbortController();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const backdrop = compact ? null : node('canvas', {class: 'cl-backdrop', 'aria-hidden': 'true'});
+  const backdropFsm = backdrop ? createBackdropFSM() : null;
   const consoleEl = node('div', {class: compact ? 'cl-console cl-console-compact' : 'cl-console'});
   const status = node('p', {class: 'cl-sr-only', 'aria-live': 'polite', 'aria-atomic': 'true'});
   const historyNote = node('p', {class: 'cl-caption'});
@@ -1061,6 +988,9 @@ export function mountLiveDiagrams(root) {
   let current = null;
   let workerStages = new Map();
   let pulseCycle;
+  let backdropBatch;
+  let backdropFramePending = false;
+  let backdropSurface;
   let pinnedBatch = null;
 
   const view = {
@@ -1120,7 +1050,6 @@ export function mountLiveDiagrams(root) {
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
   const inspector = compact ? null : createInspector(view);
-  const table = compact ? null : createTargetTable(view);
   const loop = createAnimLoop({onFrame: render, reducedMotion, win: window, doc: document});
   if (compact) {
     consoleEl.append(card.el, summary.el);
@@ -1129,7 +1058,8 @@ export function mountLiveDiagrams(root) {
     const lower = node('div', {class: 'cl-grid-panels cl-lower-deck'});
     hero.append(sky.el, inspector.el);
     lower.append(card.el, bus.el);
-    consoleEl.append(toolbar.el, historyNote, hero, counters.el, lower, table.el);
+    consoleEl.append(toolbar.el, historyNote, hero, counters.el, lower);
+    root.append(backdrop);
   }
   consoleEl.append(status);
   root.append(consoleEl);
@@ -1208,12 +1138,14 @@ export function mountLiveDiagrams(root) {
   }
 
   function resizeSurfaces() {
+    backdropSurface = undefined;
     card.invalidate();
     bus?.invalidate();
     requestPaint();
   }
 
   function render(dt, _now, reduced) {
+    let batchChanged = false;
     if (dirty) {
       dirty = false;
       const state = view.state;
@@ -1224,7 +1156,13 @@ export function mountLiveDiagrams(root) {
       counters?.update(state, counts);
       bus?.update(model, counts.totals.batches);
       sky?.update(model);
-      table?.update(model);
+      if (backdropFsm) {
+        backdropFsm.setMotion({speed: state.replaySpeed, playing: playing(state), live: isLive(state)});
+        const cycle = batchId(state.activeBatch) || model.columns.at(-1)?.cycle;
+        const batch = cycle ? `${runId(state.activeRun)}/${cycle}` : null;
+        batchChanged = batch !== null && batch !== backdropBatch;
+        backdropBatch = batch;
+      }
       if (bus) {
         const nextStages = new Map(model.workers.map(worker => [worker.lane, worker.stage]));
         const cycle = model.columns.at(-1)?.cycle;
@@ -1251,6 +1189,17 @@ export function mountLiveDiagrams(root) {
       inspector?.update(current);
     }
     colors ??= palette(root);
+    if (backdropFsm) {
+      backdropFsm.step(dt, reduced);
+      if (backdropFramePending) backdropFsm.triggerPulse('frame');
+      if (batchChanged) backdropFsm.triggerPulse('batch');
+      backdropFramePending = false;
+      if (backdropSurface === undefined) backdropSurface = surface(backdrop, 1.5);
+      if (backdropSurface) {
+        const {ctx, width, height} = backdropSurface;
+        backdropFsm.paint(ctx, width, height, {colors});
+      }
+    }
     card.fsm.step(dt, reduced);
     bus?.fsm.step(dt, reduced);
     sky?.fsm.step(dt, reduced);
@@ -1265,6 +1214,9 @@ export function mountLiveDiagrams(root) {
   }
 
   const unsubscribe = engine.subscribe(state => {
+    if (backdropFsm && isLive(state) && state.stats.accepted > view.state.stats.accepted) {
+      backdropFramePending = true;
+    }
     view.state = state;
     model = modelFor(state);
     dirty = previewDirty = true;
@@ -1277,6 +1229,7 @@ export function mountLiveDiagrams(root) {
   });
 
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeSurfaces) : null;
+  if (backdrop) resize?.observe(backdrop);
   for (const part of [card, bus, sky, inspector]) {
     if (part) resize?.observe(part.surface);
   }
@@ -1312,6 +1265,7 @@ export function mountLiveDiagrams(root) {
     loop.destroy();
     unsubscribe();
     engine.destroy();
+    backdrop?.remove();
     consoleEl.remove();
     mounted.delete(root);
   }

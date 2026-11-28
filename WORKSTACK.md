@@ -2,16 +2,16 @@
 
 ## Open
 
-- Cygnus Live Observatory v3 (`feat/cygnus-live-v3`): standalone full-bleed holistic observatory (`cygnus-live.html`) with 3D ASCII + Bayer stipple shaders and 6 explicit animation FSMs, plus PC-98 token-scoped fixed-height compact strip inside `#w-cygnus` on `index.html`.
+- Cygnus Live Observatory v4 (`feat/cygnus-live-v4`): full-page animated cosmic backdrop (`createBackdropFSM`), self-hosted Oxanium + Share Tech Mono sci-fi font pair, flush mechanical `LIVE | REPLAY` hardware rocker switch, translucent obsidian deck, trimmed instrument copy, and removed bottom ledger drawer.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Upgraded cygnus-live.html to the standalone full-bleed Cygnus Live Observatory v3 shell with decoupled cygnus-live-font.css, vendored all 7 SHA-256 pinned v3 assets (including cygnus-live-anim.js), scoped cygnus-live-pc98.css to [data-mode="compact"] with reserved strip height to prevent #w-progs overlap, and removed unused js/cygnus-live-boot.js.
-Next: Complete gpt-6.2-astra post-fix re-verification and merge feat/cygnus-live-v3 to main.
-Files: cygnus-live.html, index.html, css/{cygnus-live.css,cygnus-live-font.css,cygnus-live-pc98.css}, js/{cygnus-live-engine.js,cygnus-live-anim.js,cygnus-live-diagrams.js}, data/live-history/VENDOR.sha256, WORKSTACK.md (deleted js/cygnus-live-boot.js)
-Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed; Playwright cygnus-live.html check passed (282 cells, 0 HTTP 4xx/5xx, 0 console errors); no new SIM incident
+Done: Upgraded cygnus-live.html to v4 with self-hosted Oxanium + Share Tech Mono fonts, full-page animated cosmic backdrop, mechanical LIVE/REPLAY rocker switch, translucent obsidian deck, minimal instrument copy, and SHA-256 pinned vendored assets from ad_astra.
+Next: Complete gpt-6.2-astra re-verification and merge feat/cygnus-live-v4 to main.
+Files: cygnus-live.html, css/{cygnus-live.css,cygnus-live-font.css}, fonts/{Oxanium-Medium.woff2,Oxanium-SemiBold.woff2,ShareTechMono-Regular.woff2}, js/{cygnus-live-engine.js,cygnus-live-anim.js,cygnus-live-diagrams.js}, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed (7/7); Playwright visual check on cygnus-live.html passed (backdrop=1, ledger=0, 0 HTTP 4xx/5xx, 0 console errors); no new SIM incident
 Blockers: none
 ```
 

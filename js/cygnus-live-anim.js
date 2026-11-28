@@ -66,13 +66,16 @@ function label(ctx, colors, message, x, y, size, color, align = 'left') {
   ctx.fillText?.(message, Math.round(x), Math.round(y));
 }
 
-function startPlate(ctx, width, height, colors) {
+function startPlate(ctx, width, height, colors, transparent = false) {
   ctx.save?.();
   ctx.globalAlpha = 1;
   ctx.lineWidth = 1;
   ctx.setLineDash?.([]);
-  ctx.fillStyle = colors.bg;
-  ctx.fillRect?.(0, 0, width, height);
+  if (transparent) ctx.clearRect?.(0, 0, width, height);
+  else {
+    ctx.fillStyle = colors.bg;
+    ctx.fillRect?.(0, 0, width, height);
+  }
 }
 
 export function createAnimLoop({
@@ -201,7 +204,7 @@ function createOrbit(initialTilt, minTilt, maxTilt, sensitivity) {
   return orbit;
 }
 
-function makeStars(count, seed) {
+function makeStars(count, seed, glyphs = ['·', '+', '*', '✦']) {
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -209,7 +212,7 @@ function makeStars(count, seed) {
 
   return Array.from({ length: count }, () => ({
     x: random(), y: random(), phase: random() * TAU, speed: 0.6 + random() * 1.4,
-    glyph: ['·', '+', '*', '✦'][Math.floor(random() * 4)],
+    glyph: glyphs[Math.floor(random() * glyphs.length)],
   }));
 }
 
@@ -520,7 +523,7 @@ export function createAstrolabeFSM() {
       projected ??= projectTargets(projection());
       return projected.map(point => ({ ...point }));
     },
-    paint(ctx, width, height, { colors, targets: nextTargets = [], selected, hovered, frameLabel } = {}) {
+    paint(ctx, width, height, { colors, targets: nextTargets = [], selected, hovered, frameLabel, transparent } = {}) {
       if (!drawable(ctx, width, height)) {
         geometry = null;
         projected = null;
@@ -530,7 +533,7 @@ export function createAstrolabeFSM() {
       const cx = width / 2;
       const cy = height / 2;
       const radius = Math.min(cx, cy) * 0.79 - 5;
-      startPlate(ctx, width, height, colors);
+      startPlate(ctx, width, height, colors, transparent);
       if (radius < 8) {
         geometry = null;
         projected = null;
@@ -598,6 +601,188 @@ const BAYER = [
   [15, 47, 7, 39, 13, 45, 5, 37],
   [63, 31, 55, 23, 61, 29, 53, 21],
 ];
+
+const DEEP_DRIFT_SPEED = 0.003;
+const PULSE_DURATION = 1.2;
+const BACKDROP_LAYERS = [
+  { depth: 0.32, stars: makeStars(132, 851, ['']) },
+  { depth: 0.67, stars: makeStars(76, 1676, ['', '·', '·']) },
+  { depth: 1, stars: makeStars(38, 2026, ['·', '+', '×']) },
+];
+
+function backdropDust(ctx, width, height, colors, time) {
+  const spacing = Math.max(4, Math.ceil(Math.max(width, height) / 128));
+  const grain = Math.max(1, Math.floor(spacing / 4));
+  for (const [index, tint] of [colors.amber, colors.mint].entries()) {
+    ctx.fillStyle = tint;
+    ctx.globalAlpha = index === 0 ? 0.035 : 0.045;
+    for (let col = 0, x = 0; x < width; col++, x += spacing) {
+      const phase = x / width * 4.8 + time * 0.065;
+      const center = (0.34 + 0.34 * index + 0.15 * Math.sin(phase + index * 2.8)) * height;
+      const spread = height * (0.11 + 0.04 * Math.cos(phase));
+      const start = Math.max(0, Math.ceil((center - spread) / spacing));
+      for (let row = start, y = start * spacing; y < Math.min(height, center + spread); row++, y += spacing) {
+        const density = 0.42 * smooth(1 - Math.abs(y - center) / spread);
+        if (density * 64 > BAYER[row & 7][col & 7] + 0.5) ctx.fillRect?.(x, y, grain, grain);
+      }
+    }
+  }
+}
+
+function backdropStars(ctx, width, height, colors, time, drift) {
+  ctx.font = `9px ${colors.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { depth, stars } of BACKDROP_LAYERS) {
+    for (const star of stars) {
+      const x = wrap(star.x + drift * depth * star.speed, 1) * width;
+      const y = wrap(star.y + drift * depth * 0.23, 1) * height;
+      const twinkle = 0.5 + 0.5 * Math.sin(star.phase + time * star.speed * 0.64);
+      ctx.globalAlpha = 0.07 + depth * 0.08 + twinkle * 0.13;
+      ctx.fillStyle = star.glyph === '+' ? colors.amber : star.glyph === '×' ? colors.mint : colors.ink;
+      if (star.glyph) ctx.fillText?.(star.glyph, x, y);
+      else ctx.fillRect?.(Math.floor(x), Math.floor(y), 1, 1);
+    }
+  }
+}
+
+function backdropGrid(ctx, width, height, colors, time) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const project = skyProjector(0, 0, 1.13 * Math.hypot(cx, cy), 1, time * 0.019, 0.83);
+  const roll = -0.36 + time * 0.009;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  function trace(wires) {
+    ctx.beginPath?.();
+    for (const wire of wires) {
+      for (const [i, point] of wire.entries()) {
+        const { x, y } = project(...point);
+        const px = cx + x * cos - y * sin;
+        const py = cy + x * sin + y * cos;
+        if (i === 0) ctx.moveTo?.(px, py);
+        else ctx.lineTo?.(px, py);
+      }
+    }
+    ctx.stroke?.();
+  }
+  ctx.strokeStyle = colors.mint;
+  ctx.globalAlpha = 0.065;
+  trace(RA_WIRES);
+  ctx.strokeStyle = colors.amber;
+  ctx.globalAlpha = 0.075;
+  trace(DEC_WIRES);
+
+  ctx.strokeStyle = colors.ink;
+  ctx.globalAlpha = 0.085;
+  ctx.beginPath?.();
+  const inset = 6;
+  const degreeStep = width < 400 ? 15 : 5;
+  for (let degree = degreeStep; degree < 360; degree += degreeStep) {
+    const x = inset + (width - 2 * inset) * degree / 360;
+    const length = degree % 30 === 0 ? 7 : 3;
+    ctx.moveTo?.(x, inset);
+    ctx.lineTo?.(x, inset + length);
+    ctx.moveTo?.(x, height - inset);
+    ctx.lineTo?.(x, height - inset - length);
+  }
+  for (let degree = -90; degree <= 90; degree += height < 400 ? 15 : 5) {
+    const y = cy - (height - 2 * inset) * degree / 180;
+    const length = degree % 30 === 0 ? 7 : 3;
+    ctx.moveTo?.(inset, y);
+    ctx.lineTo?.(inset + length, y);
+    ctx.moveTo?.(width - inset, y);
+    ctx.lineTo?.(width - inset - length, y);
+  }
+  ctx.stroke?.();
+}
+
+function backdropPulses(ctx, width, height, colors, pulses) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const scale = Math.hypot(cx, cy);
+  const gain = 1 / Math.sqrt(pulses.length);
+  ctx.strokeStyle = colors.mint;
+  for (const { kind, age } of pulses) {
+    const progress = unit(age / PULSE_DURATION);
+    const radius = scale * mix(0.025, 1.12, 1 - (1 - progress) ** 1.7);
+    const batch = kind === 'batch';
+    const alpha = gain * (batch ? 0.3 : 0.18) * smooth(progress / 0.1) * (1 - progress) ** 2;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = batch ? 1.5 : 1;
+    circle(ctx, cx, cy, radius);
+    ctx.globalAlpha = alpha * 0.44;
+    ctx.lineWidth = 1;
+    circle(ctx, cx, cy, radius * 0.86);
+  }
+}
+
+export function createBackdropFSM() {
+  let motion = 'DEEP_DRIFT';
+  let speedGoal = DEEP_DRIFT_SPEED;
+  let driftSpeed = DEEP_DRIFT_SPEED;
+  let time = 0;
+  let drift = 0;
+  let staticMode = false;
+  let pulses = [];
+
+  function getState() {
+    const pulse = pulses.at(-1);
+    const state = staticMode ? 'STATIC_REDUCED' : pulse ? 'SIGNAL_PULSE' : motion;
+    return { state, driftSpeed, pulseKind: pulse?.kind ?? null, pulseElapsed: pulse?.age ?? 0 };
+  }
+
+  return {
+    getState,
+    setMotion({ speed = 1, playing = false, live = false } = {}) {
+      const replay = playing && !live;
+      const rate = Number.isFinite(speed) ? clamp(speed, 1, 60) : 1;
+      motion = replay ? 'WARP_REPLAY' : 'DEEP_DRIFT';
+      speedGoal = DEEP_DRIFT_SPEED * (replay ? 1.6 + 1.15 * Math.log2(rate) : 1);
+    },
+    triggerPulse(kind) {
+      if (staticMode || (kind !== 'frame' && kind !== 'batch')) return;
+      const latest = pulses.at(-1);
+      if (latest?.age === 0) {
+        if (kind === 'batch') latest.kind = kind;
+      } else {
+        pulses.push({ kind, age: 0 });
+      }
+    },
+    step(dt, reduced = false) {
+      staticMode = reduced;
+      if (reduced) {
+        time = drift = driftSpeed = 0;
+        pulses = [];
+        return;
+      }
+      dt = seconds(dt);
+      time += dt;
+      const adjustment = -Math.expm1(-3 * dt);
+      drift += speedGoal * dt + (driftSpeed - speedGoal) * adjustment / 3;
+      driftSpeed = mix(driftSpeed, speedGoal, adjustment);
+      for (const pulse of pulses) pulse.age += dt;
+      if (pulses[0]?.age >= PULSE_DURATION - 1e-9) {
+        pulses = pulses.filter(pulse => pulse.age < PULSE_DURATION - 1e-9);
+      }
+    },
+    paint(ctx, width, height, { colors } = {}) {
+      if (!drawable(ctx, width, height)) return;
+      colors = palette(colors);
+      startPlate(ctx, width, height, colors);
+      try {
+        if (width < 24 || height < 24) return;
+        backdropDust(ctx, width, height, colors, time);
+        backdropStars(ctx, width, height, colors, time, drift);
+        backdropGrid(ctx, width, height, colors, time);
+        if (pulses.length) backdropPulses(ctx, width, height, colors, pulses);
+      } finally {
+        ctx.restore?.();
+      }
+    },
+  };
+}
+
 const ASCII_RAMP = ' .,:;-~=+*#%@';
 const RENDER_MODES = ['hybrid', 'ascii', 'stipple'];
 const RING_TILT = 23.5 * DEG;
@@ -952,10 +1137,10 @@ export function createTransitFSM() {
         morph += dt / MORPH_DURATION;
       }
     },
-    paint(ctx, width, height, { colors, target: preview } = {}) {
+    paint(ctx, width, height, { colors, target: preview, transparent } = {}) {
       if (!drawable(ctx, width, height)) return;
       colors = palette(colors);
-      startPlate(ctx, width, height, colors);
+      startPlate(ctx, width, height, colors, transparent);
       if (width < 16 || height < 16) {
         ctx.restore?.();
         return;
@@ -1223,10 +1408,12 @@ export function createBusFSM() {
         if (burst < 1e-9) burst = 0;
       }
     },
-    paint(ctx, width, height, { colors, lanesRects, workers: drawn = workers, selectedLane: focus = selectedLane } = {}) {
+    paint(ctx, width, height, {
+      colors, lanesRects, workers: drawn = workers, selectedLane: focus = selectedLane, transparent,
+    } = {}) {
       if (!drawable(ctx, width, height)) return;
       colors = palette(colors);
-      startPlate(ctx, width, height, colors);
+      startPlate(ctx, width, height, colors, transparent);
       const transform = ctx.getTransform?.();
       const key = [width, height, transform?.a, transform?.d, colors.mint].join('|');
       if (key !== dotGridKey || (ctx.canvas ?? ctx) !== dotCanvas) {
@@ -1372,11 +1559,11 @@ export function createTelemetryFSM() {
       }
     },
     getDisplay: () => Object.fromEntries(counters.map(({ key, value }) => [key, Math.round(value)])),
-    paintWaveform(ctx, width, height, { colors, connState } = {}) {
+    paintWaveform(ctx, width, height, { colors, connState, transparent } = {}) {
       if (!drawable(ctx, width, height)) return;
       colors = palette(colors);
       const health = HEALTH_STATES.includes(connState) ? connState : state;
-      startPlate(ctx, width, height, colors);
+      startPlate(ctx, width, height, colors, transparent);
       const mid = height * 0.57;
       ctx.strokeStyle = colors.grid;
       line(ctx, 0, mid, width, mid);
