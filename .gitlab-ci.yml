@@ -1,0 +1,15 @@
+stages:
+  - deploy
+
+pages:
+  stage: deploy
+  image: alpine:3.20
+  script:
+    - rm -rf public
+    - mkdir -p public
+    - cp -r *.html *.svg *.png robots.txt sitemap.xml audio css data docs fonts gallery img js papers studies public/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
