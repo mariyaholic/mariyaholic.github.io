@@ -88,7 +88,8 @@ function parseCatalog(data, manifestUrl, originBase) {
     const musicxml = resolveSameOriginUrl(track.musicxml, manifestUrl, originBase);
     if (base && midi && musicxml) {
       const { id, group, title, mode, bpm, root_hz, scale_ratios } = track;
-      tracks.set(id, { id, group, title, mode, bpm, root_hz, scale_ratios: [...scale_ratios], base, midi, musicxml });
+      const genre = typeof track.genre === 'string' && track.genre.trim() ? track.genre.trim() : null;
+      tracks.set(id, { id, group, title, genre, mode, bpm, root_hz, scale_ratios: [...scale_ratios], base, midi, musicxml });
     }
   }
   const defaultTrack = tracks.get(data.default_track);

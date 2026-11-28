@@ -866,8 +866,9 @@ function createToolbar(view) {
           if (!groupTracks.length) continue;
           const optgroup = node('optgroup', {label: group.label});
           for (const item of groupTracks) {
-            const opt = node('option', {value: item.id}, item.title);
-            opt.title = `${item.title} (${item.mode}, ${item.bpm} BPM)`;
+            const label = item.genre ? `${item.title} [${item.genre}]` : item.title;
+            const opt = node('option', {value: item.id}, label);
+            opt.title = `${label} · ${item.mode}, ${item.bpm} BPM`;
             optgroup.append(opt);
           }
           trackSelect.append(optgroup);
