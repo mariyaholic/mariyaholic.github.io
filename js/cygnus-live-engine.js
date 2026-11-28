@@ -6,10 +6,12 @@ export const MAX_PENDING_VERIFY = 32;
 export const MAX_LIVE_RING = 512;
 
 const FRAME_SCHEMA = 'cygnus.live_frame/2';
+const SSE_SCHEMA = 'cygnus.live_frame/3';
 const HISTORY_SCHEMA = 'cygnus.live_history/1';
 const CHUNK_SCHEMA = 'cygnus.live_history_chunk/1';
 const RUN = /^[a-zA-Z0-9_-]{1,32}$/;
 const CYCLE = /^[a-zA-Z0-9_.-]{1,48}$/;
+const EVENT_CYCLE = /^[a-zA-Z0-9_-]{1,48}$/;
 const SLUG = /^[a-zA-Z0-9_.-]{1,128}$/;
 const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const TIERS = new Set(['T0', 'T1', 'T2', 'T3', 'closed', 'incomplete']);
@@ -21,6 +23,7 @@ const SENSITIVE_LABEL = /\b(?:localhost|stdout|stderr|traceback|password|credent
 const LONE_SURROGATE = /[\ud800-\udfff]/u;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+const publicKeys = new WeakMap();
 
 export function bytesToBase64(bytes) {
   let binary = '';
@@ -99,6 +102,16 @@ function sanitizeBatch(value) {
   return { cycle, finished_utc, elapsed_s, counts };
 }
 
+function sanitizeWorkerEvent(value) {
+  const worker = sanitizeWorker(value);
+  if (!worker) return null;
+  const { slug, tic, cycle, updated_utc } = value;
+  if (!nullable(slug, (id) => matches(id, /^[A-Za-z0-9_-]{1,64}$/) && !SENSITIVE_LABEL.test(id)) ||
+      !nullable(tic, (id) => integer(id, 1)) || !matches(cycle, EVENT_CYCLE) ||
+      SENSITIVE_LABEL.test(cycle) || !Number.isFinite(utcMillis(updated_utc))) return null;
+  return { ...worker, slug, tic, cycle, updated_utc };
+}
+
 function httpUrl(value) {
   if (!text(value, 256) || !/^https?:\/\/[^/\\]/i.test(value)) return false;
   try {
@@ -133,15 +146,16 @@ const rejected = (reason) => ({ ok: false, reason });
 
 export function validateFrameBody(value, {
   nowMs = Date.now(), checkFreshness = true, maxAgeS = 3600, maxFutureS = 120,
+  schema = FRAME_SCHEMA,
 } = {}) {
-  if (!isRecord(value)) return rejected('schema');
+  if (!isRecord(value) || (schema !== FRAME_SCHEMA && schema !== SSE_SCHEMA)) return rejected('schema');
   const {
     run, seq, utc, kind, expected_interval_s, session, host, processed_targets,
     target_goal, n_batches, spoc_sectors, current_cycle,
   } = value;
   const time = utcMillis(utc);
   if (!matches(run, RUN) || !integer(seq, 1) || !Number.isFinite(time) ||
-      !KINDS.has(kind) || !integer(expected_interval_s, 30, 1800) ||
+      !KINDS.has(kind) || !integer(expected_interval_s, schema === SSE_SCHEMA ? 2 : 30, 1800) ||
       !label(session, 40) || !label(host, 40) || !integer(processed_targets, 0, 100000) ||
       !integer(target_goal, 1, 100000) || !integer(n_batches, 0, 10000) ||
       !nullable(spoc_sectors, (count) => integer(count, 0, 500)) ||
@@ -151,7 +165,10 @@ export function validateFrameBody(value, {
   const workers = sanitizeList(value.workers, 16, sanitizeWorker);
   const recent_batches = sanitizeList(value.recent_batches, 8, sanitizeBatch);
   const targets = Object.hasOwn(value, 'targets') ? sanitizeList(value.targets, 20, sanitizeTarget) : [];
+  const recentEvents = Object.hasOwn(value, 'recent_events')
+    ? schema === SSE_SCHEMA && sanitizeList(value.recent_events, 16, sanitizeWorkerEvent) : undefined;
   if (!tier_totals || !workers || !recent_batches || !targets) return rejected('schema');
+  if (recentEvents === false || recentEvents === null) return rejected('schema');
   if (checkFreshness && (nowMs - time > maxAgeS * 1000 || time - nowMs > maxFutureS * 1000)) {
     return rejected('stale');
   }
@@ -160,8 +177,27 @@ export function validateFrameBody(value, {
     body: {
       run, seq, utc, kind, expected_interval_s, session, host, processed_targets,
       target_goal, n_batches, spoc_sectors, tier_totals, current_cycle, workers, recent_batches, targets,
+      ...(recentEvents ? { recent_events: recentEvents } : {}),
     },
   };
+}
+
+function verificationKey(subtle, spki) {
+  let cache = publicKeys.get(subtle);
+  if (cache?.importKey !== subtle.importKey) {
+    cache = { importKey: subtle.importKey, keys: new Map() };
+    publicKeys.set(subtle, cache);
+  }
+  const { keys } = cache;
+  if (!keys.has(spki)) {
+    if (keys.size >= 8) keys.delete(keys.keys().next().value);
+    const key = subtle.importKey('spki', base64ToBytes(spki), 'Ed25519', false, ['verify']);
+    keys.set(spki, key);
+    key.catch(() => {
+      if (keys.get(spki) === key) keys.delete(spki);
+    });
+  }
+  return keys.get(spki);
 }
 
 export async function verifySignedEnvelope(envelopeRaw, options = {}) {
@@ -177,7 +213,8 @@ export async function verifySignedEnvelope(envelopeRaw, options = {}) {
   } catch {
     return rejected('schema');
   }
-  if (!isRecord(envelope) || envelope.schema !== FRAME_SCHEMA || envelope.kid !== expectedKid ||
+  if (!isRecord(envelope) || (envelope.schema !== FRAME_SCHEMA && envelope.schema !== SSE_SCHEMA) ||
+      envelope.kid !== expectedKid ||
       typeof envelope.payload !== 'string' || LONE_SURROGATE.test(envelope.payload) ||
       typeof envelope.sig !== 'string') {
     return rejected('schema');
@@ -195,7 +232,7 @@ export async function verifySignedEnvelope(envelopeRaw, options = {}) {
   }
 
   try {
-    const key = await subtle.importKey('spki', base64ToBytes(pubkeySpkiB64), 'Ed25519', false, ['verify']);
+    const key = await verificationKey(subtle, pubkeySpkiB64);
     if (!await subtle.verify('Ed25519', key, signature, encoder.encode(envelope.payload))) {
       return rejected('invalid_sig');
     }
@@ -209,7 +246,7 @@ export async function verifySignedEnvelope(envelopeRaw, options = {}) {
   } catch {
     return rejected('schema');
   }
-  return validateFrameBody(body, options);
+  return validateFrameBody(body, { ...options, schema: envelope.schema });
 }
 
 const LINK_FIELDS = ['run', 'batch', 'target', 'mode'];
@@ -314,10 +351,15 @@ export function createLiveEngine({
   pubkeySpkiB64 = PINNED_PUBKEY_SPKI_B64,
   kid = FIXED_KEY_ID,
   topic = FIXED_TOPIC,
+  streamUrl = globalThis.document?.querySelector?.('[data-cygnus-live][data-stream-url]')?.dataset?.streamUrl,
   checkFreshness = true,
   historyUrl,
 } = {}) {
   if (!matches(topic, /^[a-zA-Z0-9_-]{1,64}$/)) throw new TypeError('Invalid ntfy topic');
+  const directUrl = streamUrl ? new URL(streamUrl, globalThis.document?.baseURI) : null;
+  if (directUrl && (!['https:', 'http:'].includes(directUrl.protocol) || directUrl.username || directUrl.password)) {
+    throw new TypeError('Invalid live stream URL');
+  }
 
   let cursorMode = 'LIVE';
   let connState = 'CONNECTING';
@@ -352,6 +394,7 @@ export function createLiveEngine({
   let replayTimer = null;
   let retryDelay = 2000;
   let lastAcceptedNtfyId = null;
+  let lastAcceptedDirectId = null;
 
   function getState() {
     const recorded = usingHistory ? history.get(activeRun) : null;
@@ -396,6 +439,7 @@ export function createLiveEngine({
       processed: historyProcessed ?? current?.processed_targets ?? null,
       goal: current?.target_goal ?? recorded?.summary.total_targets ?? null,
       workers: current?.workers ?? [],
+      recentEvents: current?.recent_events ?? [],
       batches: recorded?.batches ?? current?.recent_batches ?? [],
       completedBatches: completedBatches ?? current?.recent_batches ?? [],
       targets: recorded?.targets ?? current?.targets ?? [],
@@ -480,16 +524,21 @@ export function createLiveEngine({
     staleTimer = null;
   }
 
-  function armStaleTimer() {
+  function armStaleTimer(ageMs = 0) {
     stopStaleTimer();
+    const remaining = 2 * expectedIntervalS * 1000 - ageMs;
+    if (remaining <= 0) {
+      connState = 'STALE';
+      return;
+    }
     staleTimer = setTimeoutFn(() => {
       staleTimer = null;
       connState = 'STALE';
       notify();
-    }, 2 * expectedIntervalS * 1000);
+    }, remaining);
   }
 
-  function accept(body, ntfyId) {
+  function accept(body, ntfyId, direct) {
     if (body.seq <= (seqByRun.get(body.run) ?? 0)) {
       stats.droppedReplay += 1;
       return;
@@ -498,12 +547,14 @@ export function createLiveEngine({
     liveRing.push(body);
     const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
     if (ntfyId) lastAcceptedNtfyId = ntfyId;
+    if (direct) lastAcceptedDirectId = `${body.run}:${body.seq}`;
     stats.accepted += 1;
     expectedIntervalS = body.expected_interval_s;
-    lastVerifiedUtc = new Date(nowFn()).toISOString();
+    const signedAt = utcMillis(body.utc);
+    lastVerifiedUtc = new Date(signedAt).toISOString();
     retryDelay = 2000;
     connState = 'FRESH';
-    armStaleTimer();
+    armStaleTimer(Math.max(0, nowFn() - signedAt));
     if (cursorMode === 'LIVE') followHead();
     else if (!usingHistory && (body.run === activeRun || evicted?.run === activeRun)) refreshTimeline();
   }
@@ -513,10 +564,10 @@ export function createLiveEngine({
     verifying = true;
     try {
       while (!destroyed && pending.length) {
-        const { envelope, ntfyId, connection } = pending.shift();
+        const { envelope, ntfyId, direct, connection } = pending.shift();
         const result = await verifySignedEnvelope(envelope, { pubkeySpkiB64, kid, checkFreshness, nowMs: nowFn() });
         if (destroyed || source !== connection) continue;
-        if (result.ok) accept(result.body, ntfyId);
+        if (result.ok) accept(result.body, ntfyId, direct);
         else if (result.reason === 'stale') stats.droppedStale += 1;
         else if (result.reason === 'invalid_sig' || result.reason === 'crypto_unavailable') stats.droppedInvalidSig += 1;
         else stats.droppedSchema += 1;
@@ -539,8 +590,9 @@ export function createLiveEngine({
       // Invalid transport data is counted below.
     }
     if (isRecord(message) && message.event !== undefined && message.event !== 'message') return;
-    if (!isRecord(message) || message.event !== 'message' || typeof message.message !== 'string' ||
-        (message.topic !== undefined && message.topic !== topic)) {
+    const direct = directUrl !== null && isRecord(message) && message.event === undefined;
+    if (!direct && (!isRecord(message) || message.event !== 'message' || typeof message.message !== 'string' ||
+        (message.topic !== undefined && message.topic !== topic))) {
       stats.droppedSchema += 1;
       notify();
       return;
@@ -550,9 +602,9 @@ export function createLiveEngine({
       notify();
       return;
     }
-    const id = message.id ?? event.lastEventId;
+    const id = direct ? null : message.id ?? event.lastEventId;
     const ntfyId = matches(id, /^[A-Za-z0-9_-]{1,128}$/) && !/^(all|latest)$/i.test(id) ? id : null;
-    pending.push({ envelope: message.message, ntfyId, connection });
+    pending.push({ envelope: direct ? event.data : message.message, ntfyId, direct, connection });
     void drainPending();
   }
 
@@ -586,10 +638,11 @@ export function createLiveEngine({
       return;
     }
     const since = lastAcceptedNtfyId ?? '30m';
-    const url = `https://ntfy.sh/${topic}/sse?since=${encodeURIComponent(since)}`;
+    const url = directUrl ? new URL(directUrl) : new URL(`https://ntfy.sh/${topic}/sse?since=${encodeURIComponent(since)}`);
+    if (directUrl && lastAcceptedDirectId) url.searchParams.set('since', lastAcceptedDirectId);
     let connection;
     try {
-      connection = new EventSourceCtor(url);
+      connection = new EventSourceCtor(url.href);
     } catch {
       offline();
       return;

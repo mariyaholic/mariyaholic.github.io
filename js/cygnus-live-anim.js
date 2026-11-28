@@ -455,6 +455,7 @@ function skyReticle(ctx, colors, point, width, cx, cy, time, strength) {
 }
 
 export function createAstrolabeFSM() {
+  const reticleRaster = createGlyphRaster();
   const orbit = createOrbit(0, -1.35, 1.35, 0.008);
   const blend = spring();
   const lock = spring();
@@ -569,6 +570,7 @@ export function createAstrolabeFSM() {
       skySweep(ctx, colors, cx, cy, radius, bearing);
       skyGrid(ctx, colors, project, cx, cy, radius, bearing,
         Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * (1 - unit(blend.value)));
+      paintAstrolabeTicks(ctx, colors, reticleRaster, project, cx, cy, radius, unit(blend.value));
       if (blend.value > 0.05) {
         const beam = RA_WIRES[0].map(([, dec]) => [sweep, dec]);
         skyWire(ctx, colors, project, beam, colors.mint, false);
@@ -620,15 +622,203 @@ const BAYER = [
   [63, 31, 55, 23, 61, 29, 53, 21],
 ];
 
+const BRAILLE = Array.from({ length: 256 }, (_, mask) => String.fromCharCode(0x2800 + mask));
+const BRAILLE_DOTS = [1, 8, 2, 16, 4, 32, 64, 128];
+const HALF_BLOCKS = { 27: '▀', 228: '▄', 71: '▌', 184: '▐', 255: '█' };
+const GLYPH_WIDTH = 6;
+const GLYPH_HEIGHT = 8;
+
+function createGlyphRaster() {
+  const dx = GLYPH_WIDTH / 2;
+  const dy = GLYPH_HEIGHT / 4;
+  let stride = 0, rows = 0, left = 0, top = 0;
+  let luminance = new Float32Array(0);
+  let depth = new Float32Array(0);
+  let tints = new Uint8Array(0);
+  return {
+    reset(x, y, width, height) {
+      left = Math.floor(x / GLYPH_WIDTH) * GLYPH_WIDTH;
+      top = Math.floor(y / GLYPH_HEIGHT) * GLYPH_HEIGHT;
+      const cols = Math.ceil((x + width - left) / GLYPH_WIDTH);
+      stride = cols * 2;
+      rows = Math.ceil((y + height - top) / GLYPH_HEIGHT) * 4;
+      const size = stride * rows;
+      if (size > depth.length) {
+        depth = new Float32Array(size);
+        luminance = new Float32Array(size);
+        tints = new Uint8Array(size);
+      }
+      depth.fill(-Infinity, 0, size);
+      luminance.fill(0, 0, size);
+    },
+    write(x, y, z, light, tint) {
+      const col = Math.floor((x - left) / dx);
+      const row = Math.floor((y - top) / dy);
+      if (col < 0 || col >= stride || row < 0 || row >= rows) return;
+      const index = row * stride + col;
+      if (z < depth[index] || (z === depth[index] && light <= luminance[index])) return;
+      depth[index] = z;
+      luminance[index] = light;
+      tints[index] = tint;
+    },
+    sample(shade) {
+      for (let row = 0; row < rows; row++) {
+        const y = top + (row + 0.5) * dy;
+        for (let col = 0; col < stride; col++) shade(left + (col + 0.5) * dx, y);
+      }
+    },
+    paint(ctx, colors, inks, { dither = true, blocks = false } = {}) {
+      ctx.font = `9px ${colors.font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      let lastTint = -1;
+      for (let row = 0; row < rows; row += 4) {
+        for (let col = 0; col < stride; col += 2) {
+          let mask = 0, peak = 0, tint = 0;
+          for (let dot = 0; dot < BRAILLE_DOTS.length; dot++) {
+            const dotRow = row + (dot >> 1);
+            const dotCol = col + (dot & 1);
+            const index = dotRow * stride + dotCol;
+            const light = luminance[index];
+            if (light <= (dither ? (BAYER[dotRow & 7][dotCol & 7] + 0.5) / 64 : 0)) continue;
+            mask |= BRAILLE_DOTS[dot];
+            if (light > peak) {
+              peak = light;
+              tint = tints[index];
+            }
+          }
+          if (!mask) continue;
+          if (tint !== lastTint) {
+            ctx.fillStyle = inks[tint];
+            lastTint = tint;
+          }
+          const glyph = (blocks && HALF_BLOCKS[mask]) || BRAILLE[mask];
+          ctx.fillText?.(glyph, left + (col + 1) * dx, top + (row + 2) * dy);
+        }
+      }
+    },
+  };
+}
+
+function paintAstrolabeTicks(ctx, colors, raster, project, cx, cy, radius, blend) {
+  raster.reset(cx - radius - 11, cy - radius - 11, (radius + 11) * 2, (radius + 11) * 2);
+  for (let tick = 0; tick < 72; tick++) {
+    const ra = tick * TAU / 72;
+    const { x, y } = polarPoint(cx, cy, ra, radius + 4);
+    raster.write(x, y, 2, 0.6, 1);
+    if (tick % 6 === 0) {
+      const outer = polarPoint(cx, cy, ra, radius + 7);
+      raster.write(outer.x, outer.y, 2, 0.8, 1);
+    }
+    if (blend > 0.05) {
+      const point = project(ra, 0);
+      raster.write(point.x, point.y, point.depth, point.depth >= 0 ? 0.85 : 0.4, point.depth >= 0 ? 1 : 0);
+    }
+  }
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = 0.34;
+  raster.paint(ctx, colors, [colors.grid, colors.muted], { dither: false, blocks: true });
+  ctx.globalAlpha = alpha;
+}
+
 const DEEP_DRIFT_SPEED = 0.003;
 const GMST_DEGREES_PER_DAY = 360.98564736629;
-const SIDEREAL_RATE = GMST_DEGREES_PER_DAY * DEG / 86400;
 const PULSE_DURATION = 1.2;
 const BACKDROP_LAYERS = [
   { depth: 0.32, stars: makeStars(132, 851, ['']) },
   { depth: 0.67, stars: makeStars(76, 1676, ['', '·', '·']) },
   { depth: 1, stars: makeStars(38, 2026, ['·', '+', '×']) },
 ];
+
+function greenwichSiderealTime(utc) {
+  // IAU 1982 GMST polynomial with UTC as the display's approximation to UT1.
+  const days = (utc - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const t = days / 36525;
+  return wrap(280.46061837 + GMST_DEGREES_PER_DAY * days + t * t * (0.000387933 - t / 38710000), 360) * DEG;
+}
+
+const GALACTIC_POLE_RA = 192.85948 * DEG;
+const GALACTIC_POLE_DEC = 27.12825 * DEG;
+const GALACTIC_EQUATOR = Array.from({ length: 145 }, (_, i) => {
+  const t = i * TAU / 144;
+  return [
+    wrap(GALACTIC_POLE_RA + Math.atan2(Math.cos(t), -Math.sin(GALACTIC_POLE_DEC) * Math.sin(t))),
+    Math.sin(t) * Math.cos(GALACTIC_POLE_DEC),
+  ];
+});
+const BSC_TINTS = ['#a8c8e1', '#c0cdd8', '#d8d5c9', '#dcbe94', '#d69a80'];
+
+function chartX(ra, width) { return wrap(ra) / TAU * width; }
+function chartY(sinDec, height) { return (1 - sinDec) / 2 * height; }
+
+function paintCatalogue(ctx, width, height, gmst, catalogue, colors) {
+  const xFor = ra => chartX(ra - gmst, width);
+  const yFor = sinDec => chartY(sinDec, height);
+  const path = (ra1, sinDec1, ra2, sinDec2) => {
+    const x1 = xFor(ra1);
+    const x2 = xFor(ra2);
+    const y1 = yFor(sinDec1);
+    const y2 = yFor(sinDec2);
+    const wrapX = Math.abs(x2 - x1) > width / 2 ? Math.sign(x1 - x2) * width : 0;
+    ctx.moveTo?.(x1, y1);
+    ctx.lineTo?.(x2 + wrapX, y2);
+    if (wrapX) {
+      ctx.moveTo?.(x1 - wrapX, y1);
+      ctx.lineTo?.(x2, y2);
+    }
+  };
+  const { stars, milkyway, constellations } = catalogue;
+  const radius = Math.max(1.4, Math.sqrt(width * height / (milkyway.length / 4 || 1)) * 0.76);
+  for (let i = 0; i < milkyway.length; i += 4) {
+    const density = unit((milkyway[i + 3] - 0.50) / 0.5);
+    if (density === 0) continue;
+    const x = xFor(Math.atan2(-milkyway[i + 2], milkyway[i]));
+    const y = yFor(milkyway[i + 1]);
+    ctx.fillStyle = density > 0.72 ? colors.amber : density > 0.51 ? colors.cyan : colors.muted;
+    ctx.globalAlpha = density ** 2.3 * 0.115;
+    circle(ctx, x, y, radius, true);
+    if (x < radius || x > width - radius) circle(ctx, x + (x < radius ? width : -width), y, radius, true);
+  }
+  ctx.strokeStyle = colors.amber;
+  ctx.globalAlpha = 0.15;
+  ctx.beginPath?.();
+  for (let i = 1; i < GALACTIC_EQUATOR.length; i++) path(...GALACTIC_EQUATOR[i - 1], ...GALACTIC_EQUATOR[i]);
+  ctx.stroke?.();
+  ctx.strokeStyle = colors.mint;
+  ctx.globalAlpha = 0.12;
+  line(ctx, 0, height / 2, width, height / 2);
+  for (const [name, pairs] of Object.entries(constellations)) {
+    ctx.strokeStyle = name === 'Cyg' ? colors.cyan : colors.muted;
+    ctx.globalAlpha = name === 'Cyg' ? 0.29 : 0.14;
+    ctx.beginPath?.();
+    for (const [start, end] of pairs) {
+      const a = start * 4, b = end * 4;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || Math.min(a, b) < 0 || Math.max(a, b) >= stars.length) continue;
+      path(stars[a] * DEG, Math.sin(stars[a + 1] * DEG), stars[b] * DEG, Math.sin(stars[b + 1] * DEG));
+    }
+    ctx.stroke?.();
+  }
+  for (let i = stars.length - 4; i >= 0; i -= 4) {
+    const light = 1 - Math.exp(-2.8 * Math.sqrt(10 ** (-0.4 * stars[i + 2])));
+    const bv = Number.isFinite(stars[i + 3]) ? stars[i + 3] : 0.65;
+    ctx.fillStyle = BSC_TINTS[bv < 0 ? 0 : bv < 0.35 ? 1 : bv < 0.8 ? 2 : bv < 1.45 ? 3 : 4];
+    ctx.globalAlpha = 0.61 * light;
+    const size = 0.65 + 1.45 * light;
+    ctx.fillRect?.(xFor(stars[i] * DEG) - size / 2, yFor(Math.sin(stars[i + 1] * DEG)) - size / 2, size, size);
+  }
+}
+
+function catalogueLayer(ctx, width, height, catalogue, colors) {
+  const canvas = ctx.canvas?.ownerDocument?.createElement?.('canvas');
+  const atlas = canvas?.getContext?.('2d');
+  if (!atlas) return null;
+  const scale = Math.min(1.5, Math.abs(ctx.getTransform?.().a) || 1);
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
+  atlas.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  paintCatalogue(atlas, width, height, 0, catalogue, colors);
+  return canvas;
+}
 
 function backdropDust(ctx, width, height, colors, time) {
   const spacing = Math.max(4, Math.ceil(Math.max(width, height) / 128));
@@ -747,8 +937,12 @@ export function createBackdropFSM() {
   let anchorGmst = 0;
   let gmstRad = 0;
   let clockRate = 0;
+  let clockElapsed = 0;
   let staticMode = false;
   let pulses = [];
+  let catalogue = null;
+  let layer = null;
+  let layerKey = '';
 
   function getState() {
     const pulse = pulses.at(-1);
@@ -758,6 +952,15 @@ export function createBackdropFSM() {
 
   return {
     getState,
+    setCatalogue(next) {
+      const stars = next?.stars;
+      const milkyway = next?.milkyway ?? [];
+      catalogue = stars?.length && stars.length % 4 === 0 && milkyway.length % 4 === 0
+        ? { stars, milkyway, constellations: next.constellations ?? {} }
+        : null;
+      layer = null;
+      layerKey = '';
+    },
     setMotion({ speed = 1, playing = false, live = false, utc } = {}) {
       const replay = playing && !live;
       const rate = replayRate(speed);
@@ -767,11 +970,11 @@ export function createBackdropFSM() {
       const nextUtc = utcMillis(utc);
       if (Number.isFinite(nextUtc) && (nextUtc !== utcMs || !playing)) {
         utcMs = nextUtc;
-        const jd = utcMs / 86400000 + 2440587.5;
-        anchorGmst = wrap(280.46061837 + GMST_DEGREES_PER_DAY * (jd - 2451545.0), 360) * DEG;
-        gmstRad = anchorGmst;
+        clockElapsed = 0;
+        gmstRad = anchorGmst = greenwichSiderealTime(utcMs);
       } else if (utc === null) {
         utcMs = null;
+        clockElapsed = 0;
         gmstRad = anchorGmst = 0;
       }
     },
@@ -788,13 +991,17 @@ export function createBackdropFSM() {
       staticMode = reduced;
       if (reduced) {
         time = drift = driftSpeed = 0;
+        clockElapsed = 0;
         gmstRad = anchorGmst;
         pulses = [];
         return;
       }
       dt = seconds(dt);
       time += dt;
-      if (utcMs !== null) gmstRad = wrap(gmstRad + SIDEREAL_RATE * clockRate * dt);
+      if (utcMs !== null && clockRate) {
+        clockElapsed += clockRate * dt;
+        gmstRad = greenwichSiderealTime(utcMs + clockElapsed * 1000);
+      }
       const adjustment = -Math.expm1(-3 * dt);
       drift += speedGoal * dt + (driftSpeed - speedGoal) * adjustment / 3;
       driftSpeed = mix(driftSpeed, speedGoal, adjustment);
@@ -809,8 +1016,21 @@ export function createBackdropFSM() {
       startPlate(ctx, width, height, colors);
       try {
         if (width < 24 || height < 24) return;
-        backdropDust(ctx, width, height, colors, time);
-        backdropStars(ctx, width, height, colors, time, drift);
+        if (catalogue) {
+          const key = [width, height, ctx.getTransform?.().a, colors.amber, colors.cyan, colors.muted, colors.mint].join('/');
+          if (layerKey !== key) {
+            layerKey = key;
+            layer = catalogueLayer(ctx, width, height, catalogue, colors);
+          }
+          const offset = chartX(gmstRad, width);
+          if (layer && ctx.drawImage) {
+            ctx.drawImage(layer, offset ? -offset : 0, 0, width, height);
+            if (offset > 0) ctx.drawImage(layer, width - offset, 0, width, height);
+          } else paintCatalogue(ctx, width, height, gmstRad, catalogue, colors);
+        } else {
+          backdropDust(ctx, width, height, colors, time);
+          backdropStars(ctx, width, height, colors, time, drift);
+        }
         backdropGrid(ctx, width, height, colors, gmstRad);
         if (pulses.length) backdropPulses(ctx, width, height, colors, pulses);
       } finally {
@@ -893,7 +1113,7 @@ function hostStar(yaw, tilt) {
   };
 }
 
-function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode) {
+function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode, glyphOverlay = true) {
   const reach = radius * extent;
   const transform = ctx.getTransform?.();
   const sx = Math.abs(transform?.a) || 1;
@@ -938,7 +1158,7 @@ function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode) {
     });
   }
 
-  if (mode !== 'stipple') {
+  if (mode !== 'stipple' && glyphOverlay) {
     const overlay = mode === 'hybrid';
     const cell = Math.max(overlay ? 7 : 6, Math.ceil(2 * reach / 168));
     ctx.font = `${cell + 2}px ${colors.font}`;
@@ -1033,7 +1253,7 @@ function transitFlux(phase, geometry) {
   return 1 - depth * coverage * intensity;
 }
 
-function paintLightCurve(ctx, width, height, top, colors, geometry, phase) {
+function paintLightCurve(ctx, width, height, top, colors, geometry, phase, raster, mode) {
   const alpha = ctx.globalAlpha;
   ctx.fillStyle = colors.well;
   ctx.fillRect?.(0, top, width, height - top);
@@ -1075,6 +1295,24 @@ function paintLightCurve(ctx, width, height, top, colors, geometry, phase) {
   ctx.lineWidth = 1.6;
   ctx.stroke?.();
   ctx.lineWidth = 1;
+  if (mode !== 'stipple') {
+    raster.reset(left, baseline - 2, right - left + 3, floor - baseline + 5);
+    const samples = Math.ceil((right - left) * 2);
+    let previousY = baseline;
+    for (let i = 0; i <= samples; i++) {
+      const p = i / samples;
+      const x = phaseX(p);
+      const y = fluxY(transitFlux(p, geometry));
+      const active = p >= tail && p <= phase;
+      for (let t = Math.min(previousY, y); t < Math.max(previousY, y); t += 1) {
+        raster.write(x, t, 1, 0.8, Number(active));
+      }
+      raster.write(x, y, 1, 1, Number(active));
+      previousY = y;
+    }
+    ctx.globalAlpha = alpha * (mode === 'ascii' ? 0.78 : 0.4);
+    raster.paint(ctx, colors, [colors.muted, colors.mint], { dither: false });
+  }
   const cursorX = phaseX(phase);
   const cursorY = fluxY(transitFlux(phase, geometry));
   ctx.globalAlpha = alpha * 0.55;
@@ -1094,12 +1332,13 @@ function paintLightCurve(ctx, width, height, top, colors, geometry, phase) {
   if (left > 10) label(ctx, colors, '1.000', 7, baseline, 9, colors.muted);
 }
 
-function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw, tilt) {
+function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw, tilt, raster) {
   const upper = height * 0.68;
   const cx = width / 2;
   const cy = upper * 0.48;
   const radius = Math.min(upper * 0.42, width * 0.255);
-  paintShader(ctx, colors, cx, cy, radius, 1, hostStar(yaw, tilt), mode);
+  const stellarSurface = hostStar(yaw, tilt);
+  if (mode !== 'ascii') paintShader(ctx, colors, cx, cy, radius, 1, stellarSurface, mode, false);
   const orbitY = cy + radius * TRANSIT_IMPACT;
   const orbitX = cx + radius * (phase * 2 - 1) * geometry.extent;
   const chord = Math.min(radius * geometry.extent, width / 2 - 3);
@@ -1113,11 +1352,43 @@ function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw
   } else if (width >= 140) {
     label(ctx, colors, 'ILLUSTRATIVE CHORD', cx, upper - 8, 9, colors.muted, 'center');
   }
-  paintLightCurve(ctx, width, height, upper, colors, geometry, phase);
+  if (mode !== 'stipple') {
+    const reach = radius * 1.08;
+    const planetRadius = radius * geometry.ratio;
+    const rimWidth = Math.min(2.8, Math.max(1.45, planetRadius * 0.18));
+    const alpha = ctx.globalAlpha;
+    raster.reset(0, cy - reach, width, reach * 2);
+    raster.sample((x, y) => {
+      const sx = (x - cx) / radius;
+      const sy = (y - cy) / radius;
+      const distance = Math.hypot(sx, sy);
+      if (distance <= 1) {
+        const light = stellarSurface(sx, sy);
+        raster.write(x, y, 1, light, light > 0.74 ? 2 : 0);
+      } else if (distance <= 1.065) {
+        raster.write(x, y, 0, 0.55 * (1.065 - distance) / 0.065, 1);
+      }
+      if (geometry.measured) {
+        const planetX = x - orbitX;
+        const planetY = y - orbitY;
+        const distance = Math.hypot(planetX, planetY);
+        if (distance < planetRadius) raster.write(x, y, 3, 0, 0);
+        else if (distance < planetRadius + rimWidth) {
+          const lit = unit(0.5 - (planetX + planetY) / (distance * 3));
+          raster.write(x, y, 2, (1 - (distance - planetRadius) / rimWidth) * (0.25 + lit * 0.5), 1);
+        }
+      }
+    });
+    ctx.globalAlpha = alpha * (mode === 'hybrid' ? 0.62 : 1);
+    raster.paint(ctx, colors, [colors.amber, colors.cyan, colors.ink], { blocks: true });
+    ctx.globalAlpha = alpha;
+  }
+  paintLightCurve(ctx, width, height, upper, colors, geometry, phase, raster, mode);
 }
 
 export function createTransitFSM() {
   const orbit = createOrbit(RING_TILT, -1.2, 1.2, 0.009);
+  const glyphRaster = createGlyphRaster();
   let renderMode = 'hybrid';
   let target = null;
   let geometry = null;
@@ -1194,7 +1465,7 @@ export function createTransitFSM() {
         if (alpha <= 0) return;
         ctx.globalAlpha = alpha;
         if (data.geometry) paintTransitStar(ctx, width, height, colors, renderMode,
-          data.geometry, data.phase, data.yaw, data.tilt);
+          data.geometry, data.phase, data.yaw, data.tilt, glyphRaster);
         else paintIdlePlanet(ctx, width, height, colors, renderMode, data.yaw, data.tilt);
       }
       const fade = smooth(morph);

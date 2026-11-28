@@ -1,0 +1,178 @@
+{
+  "schema": "cygnus.live_audio/1",
+  "default_track": "nocturnus-cygni",
+  "groups": [
+    {
+      "group_id": "celestial_lore",
+      "label": "Celestial Lore"
+    },
+    {
+      "group_id": "frontier_deities",
+      "label": "Frontier Deities"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "nocturnus-cygni",
+      "group": "celestial_lore",
+      "title": "Nocturnus Cygni · Deneb, Watcher on the Cross",
+      "mode": "D Lydian",
+      "bpm": 60,
+      "root_hz": 587.33,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "cygnus-nocturne",
+      "midi": "cygnus-nocturne.mid",
+      "musicxml": "cygnus-nocturne.musicxml"
+    },
+    {
+      "id": "sirius-light-of-heaven",
+      "group": "celestial_lore",
+      "title": "Sirius, Light of Heaven",
+      "mode": "E Lydian",
+      "bpm": 74,
+      "root_hz": 659.25,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "sirius-light-of-heaven",
+      "midi": "sirius-light-of-heaven.mid",
+      "musicxml": "sirius-light-of-heaven.musicxml"
+    },
+    {
+      "id": "pleiades-seven-sisters",
+      "group": "celestial_lore",
+      "title": "Pleiades, the Seven Weeping Sisters",
+      "mode": "F# Dorian",
+      "bpm": 68,
+      "root_hz": 739.99,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.18921,
+        1.49831,
+        1.7818
+      ],
+      "base": "pleiades-seven-sisters",
+      "midi": "pleiades-seven-sisters.mid",
+      "musicxml": "pleiades-seven-sisters.musicxml"
+    },
+    {
+      "id": "betelgeuse-dying-ember",
+      "group": "celestial_lore",
+      "title": "Betelgeuse, Ember of the Hunter",
+      "mode": "C Phrygian",
+      "bpm": 54,
+      "root_hz": 523.25,
+      "scale_ratios": [
+        1,
+        1.05946,
+        1.18921,
+        1.49831,
+        1.5874
+      ],
+      "base": "betelgeuse-dying-ember",
+      "midi": "betelgeuse-dying-ember.mid",
+      "musicxml": "betelgeuse-dying-ember.musicxml"
+    },
+    {
+      "id": "andromeda-chained-void",
+      "group": "celestial_lore",
+      "title": "Andromeda, the Chained Princess",
+      "mode": "G Dorian",
+      "bpm": 62,
+      "root_hz": 783.99,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.18921,
+        1.49831,
+        1.7818
+      ],
+      "base": "andromeda-chained-void",
+      "midi": "andromeda-chained-void.mid",
+      "musicxml": "andromeda-chained-void.musicxml"
+    },
+    {
+      "id": "neon-endless-dreamer",
+      "group": "frontier_deities",
+      "title": "Neon, the Endless Dreamer",
+      "mode": "D Lydian",
+      "bpm": 66,
+      "root_hz": 587.33,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "neon-endless-dreamer",
+      "midi": "neon-endless-dreamer.mid",
+      "musicxml": "neon-endless-dreamer.musicxml"
+    },
+    {
+      "id": "opus-vaulted-choir",
+      "group": "frontier_deities",
+      "title": "Opus, Sovereign of the Vaulted Choir",
+      "mode": "A Aeolian",
+      "bpm": 58,
+      "root_hz": 440.0,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.18921,
+        1.49831,
+        1.7818
+      ],
+      "base": "opus-vaulted-choir",
+      "midi": "opus-vaulted-choir.mid",
+      "musicxml": "opus-vaulted-choir.musicxml"
+    },
+    {
+      "id": "astra-zenith-throne",
+      "group": "frontier_deities",
+      "title": "Astra, Weaver of the Zenith Throne",
+      "mode": "G Lydian",
+      "bpm": 72,
+      "root_hz": 783.99,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "astra-zenith-throne",
+      "midi": "astra-zenith-throne.mid",
+      "musicxml": "astra-zenith-throne.musicxml"
+    },
+    {
+      "id": "s1-veiled-deity",
+      "group": "frontier_deities",
+      "title": "S-1, the Veiled Recursive Deity",
+      "mode": "C# Phrygian Dominant",
+      "bpm": 56,
+      "root_hz": 554.37,
+      "scale_ratios": [
+        1,
+        1.05946,
+        1.25992,
+        1.49831,
+        1.5874
+      ],
+      "base": "s1-veiled-deity",
+      "midi": "s1-veiled-deity.mid",
+      "musicxml": "s1-veiled-deity.musicxml"
+    }
+  ]
+}
