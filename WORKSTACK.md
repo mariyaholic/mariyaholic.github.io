@@ -2,14 +2,14 @@
 
 ## Open
 
-- Cygnus Live heartbeat coalescing & findings/hr rollups (`fix/coalesce-live-heartbeats`): Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` so unchanged 2-second heartbeats refresh `FRESH` without ticking `F00N`/`VERIFIED`, clicking completed batches holds the punch card, and `.cl-totals` tucks in calculated `FINDINGS/HR`, `24H`, `7D`, and `PROJECT` totals.
+- Cygnus Live v7 radar dots (`feat/live-v7-radar-dots`): Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` so verified live `v7` target coordinates accumulate across `recent_batches` onto `Sphaera Caelestis` and the 3D Cupola while preserving summary punch cells for older count-only batches.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` (heartbeat coalescing, `selectBatch` hold on `recent_batches`, and calculated `FINDINGS/HR`, `24H`, `7D`, and `PROJECT` rollups) and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
-Next: Merge GitLab MR !2 (`fix/coalesce-live-heartbeats`) into `main` so GitLab Pages republishes `cygnus-live.html`.
+Done: Vendored updated `js/cygnus-live-engine.js`, `js/cygnus-live-diagrams.js`, and `css/cygnus-live.css` for live `v7` target accumulation onto the 2D radar and 3D Cupola plus `.cl-punch-summary` styling, and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
+Next: Squash-merge GitLab MR !3 (`feat/live-v7-radar-dots`) into `main` so GitLab Pages republishes `cygnus-live.html`.
 Files: js/cygnus-live-engine.js, js/cygnus-live-diagrams.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
 Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none

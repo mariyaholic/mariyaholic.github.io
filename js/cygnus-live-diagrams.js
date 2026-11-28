@@ -266,7 +266,7 @@ function createPunchCard(view, fullUrl) {
     const key = event.key;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
     const from = event.target;
-    if (!from.matches('.cl-punch-cell, .cl-batch-button')) return;
+    if (!from.matches('.cl-punch-cell, .cl-punch-summary, .cl-batch-button')) return;
     const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
     const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
     let next;
@@ -312,6 +312,7 @@ function createPunchCard(view, fullUrl) {
   function updateCell(cell, target) {
     const key = outcome(target);
     cellTargets.set(cell, target);
+    cell.setAttribute('class', target.summary ? 'cl-punch-summary cl-glyph' : 'cl-punch-cell cl-glyph');
     cell.textContent = OUTCOMES[key][0];
     cell.dataset.outcome = key;
     cell.setAttribute('aria-label', targetLabel(target));
@@ -1068,27 +1069,25 @@ function modelFor(state) {
     if (!columns.has(target.batch)) columns.set(target.batch, {cycle: target.batch, targets: []});
     columns.get(target.batch).targets.push(target);
   }
-  if (!targets.length) {
-    for (const batch of batches) {
-      const col = columns.get(batch.cycle);
-      if (!col || col.targets.length || !batch.counts) continue;
-      const suffix = /-b(\d+)$/.exec(batch.cycle);
-      const shortBatch = suffix ? `b${suffix[1]}` : batch.cycle;
-      for (const tier of SUMMARY_TIERS) {
-        const count = Math.min(20, Number(batch.counts[tier]) || 0);
-        for (let i = 1; i <= count; i += 1) {
-          col.targets.push({
-            slug: `${batch.cycle}-${tier.toLowerCase()}-${i}`,
-            name: `Batch ${shortBatch} · ${tier} #${i}`,
-            batch: batch.cycle,
-            tier,
-            disposition: tier === 'closed' ? 'closed' : tier === 'incomplete' ? 'incomplete' : null,
-            tic: null,
-            ra_deg: null,
-            dec_deg: null,
-            summary: true,
-          });
-        }
+  for (const batch of batches) {
+    const col = columns.get(batch.cycle);
+    if (!col || col.targets.length || !batch.counts) continue;
+    const suffix = /-b(\d+)$/.exec(batch.cycle);
+    const shortBatch = suffix ? `b${suffix[1]}` : batch.cycle;
+    for (const tier of SUMMARY_TIERS) {
+      const count = Math.min(20, Number(batch.counts[tier]) || 0);
+      for (let i = 1; i <= count; i += 1) {
+        col.targets.push({
+          slug: `${batch.cycle}-${tier.toLowerCase()}-${i}`,
+          name: `Batch ${shortBatch} · ${tier} #${i}`,
+          batch: batch.cycle,
+          tier,
+          disposition: tier === 'closed' ? 'closed' : tier === 'incomplete' ? 'incomplete' : null,
+          tic: null,
+          ra_deg: null,
+          dec_deg: null,
+          summary: true,
+        });
       }
     }
   }
@@ -1402,7 +1401,7 @@ export function mountLiveDiagrams(root) {
         model.targets.find(target => cellKey(target) === cellKey(pointerPreview.target))) : null;
       current = hovered ?? view.pinned ?? null;
       const skyCurrent = current?.summary ? null : current;
-      card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell') ? hovered : null);
+      card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell, .cl-punch-summary') ? hovered : null);
       sky?.updatePreview(skyCurrent);
       inspector?.update(skyCurrent);
       cupola?.update({targets: model.targets, workers: model.workers, pinned: view.pinned ?? null});
