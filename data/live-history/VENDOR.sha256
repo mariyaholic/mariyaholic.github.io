@@ -1,7 +1,7 @@
 712b7bf1edf0ee6d93413e54ad36e6e2e3e491276db1722054375e26193b4198  data/live-history/manifest.json
 90ff916bfe62266878b03e7a69998a6361e517aed6fd5ee53aae5afb55011873  data/live-history/pre-v6-001.json
 c3f3b601af67eee2eac6792ed8e6df1328ea4f986efa19ca802238551cfdf949  data/live-history/v6-001.json
-ef559e5541ec3eb6cb414cd9baacfed00520c62d1760ac559e0a86e304b39233  js/cygnus-live-engine.js
+4f0af6d5628a73c560e251b87e69ad9a05c3ecefc398d555c39b68c0c1eafd34  js/cygnus-live-engine.js
 4a18733abd4e70175d99aedbdabbff8fc7ba6cb09e3b6a8fa1c96806017d2ab0  js/cygnus-live-anim.js
 85ecde1129996809814385fd221065377e0f8af3b68862827564f3df765e0eb8  js/cygnus-live-audio.js
 6a970bb947f073f836743635442e79cc6bc477a4b7a2203d3ae1ea763483fa8e  js/cygnus-live-cupola.js

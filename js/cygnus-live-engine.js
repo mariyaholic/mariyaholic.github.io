@@ -538,23 +538,38 @@ export function createLiveEngine({
     }, remaining);
   }
 
+  function sameTelemetryState(prev, next) {
+    if (!prev || !next || prev.run !== next.run) return false;
+    if (prev.processed_targets !== next.processed_targets || prev.target_goal !== next.target_goal ||
+        prev.n_batches !== next.n_batches || prev.spoc_sectors !== next.spoc_sectors ||
+        prev.current_cycle !== next.current_cycle || prev.host !== next.host || prev.session !== next.session) {
+      return false;
+    }
+    return JSON.stringify([prev.tier_totals, prev.workers, prev.recent_batches, prev.targets, prev.recent_events ?? null]) ===
+      JSON.stringify([next.tier_totals, next.workers, next.recent_batches, next.targets, next.recent_events ?? null]);
+  }
+
   function accept(body, ntfyId, direct) {
     if (body.seq <= (seqByRun.get(body.run) ?? 0)) {
       stats.droppedReplay += 1;
       return;
     }
     seqByRun.set(body.run, body.seq);
-    liveRing.push(body);
-    const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
     if (ntfyId) lastAcceptedNtfyId = ntfyId;
     if (direct) lastAcceptedDirectId = `${body.run}:${body.seq}`;
-    stats.accepted += 1;
     expectedIntervalS = body.expected_interval_s;
     const signedAt = utcMillis(body.utc);
     lastVerifiedUtc = new Date(signedAt).toISOString();
     retryDelay = 2000;
     connState = 'FRESH';
     armStaleTimer(Math.max(0, nowFn() - signedAt));
+    const latestForRun = liveRing.findLast((entry) => entry.run === body.run);
+    if (body.kind === 'heartbeat' && sameTelemetryState(latestForRun, body)) {
+      return;
+    }
+    liveRing.push(body);
+    const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
+    stats.accepted += 1;
     if (cursorMode === 'LIVE') followHead();
     else if (!usingHistory && (body.run === activeRun || evicted?.run === activeRun)) refreshTimeline();
   }
@@ -741,8 +756,9 @@ export function createLiveEngine({
         if (index >= 0 && activeBatch !== cycle) {
           hold();
           seek(index);
-        } else if (index < 0 && !frames[frameIndex]?.recent_batches?.some((batch) => batch.cycle === cycle)) {
-          return;
+        } else if (index < 0) {
+          if (!frames[frameIndex]?.recent_batches?.some((batch) => batch.cycle === cycle)) return;
+          if (activeBatch !== cycle) hold();
         }
         activeBatch = cycle;
       }
