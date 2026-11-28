@@ -1,46 +1,98 @@
 const STORAGE_KEY = 'cygnus.live.audio';
-const LYDIAN_STAGE_HZ = [587.33, 659.25, 739.99, 880.0, 1108.73]; // D5, E5, F#5, A5, C#6
-const TIER_PING_HZ = { T0: 587.33, T1: 739.99, T2: 880.0, T3: 1108.73, T4: 1174.66 };
+const TRACK_KEY = 'cygnus.live.track';
+const DEFAULT_TRACK = {
+  id: 'nocturnus-cygni',
+  group: 'celestial_lore',
+  title: 'Nocturnus Cygni · Deneb, Watcher on the Cross',
+  mode: 'D Lydian',
+  bpm: 60,
+  root_hz: 587.33,
+  scale_ratios: [1, 1.12246, 1.25992, 1.49831, 1.88775],
+};
+const TIER_DEGREE = new Map([['T0', 0], ['T1', 2], ['T2', 3], ['T3', 4]]);
+const CROSSFADE_SECONDS = 0.35;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'click'];
+const FETCH_OPTIONS = { credentials: 'same-origin', mode: 'same-origin', redirect: 'error' };
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-function readStoredPreference(storage) {
+function readStorage(storage, key) {
   try {
-    const raw = storage?.getItem?.(STORAGE_KEY);
-    if (raw === 'off') return false;
-    if (raw === 'on') return true;
+    return storage?.getItem?.(key);
   } catch {
-    // Storage may be unavailable in restricted contexts.
+    return null;
   }
-  return true; // On by default with one-click mute.
 }
 
-function writeStoredPreference(storage, enabled) {
+function writeStorage(storage, key, value) {
   try {
-    storage?.setItem?.(STORAGE_KEY, enabled ? 'on' : 'off');
+    storage?.setItem?.(key, value);
   } catch {
     // Ignore storage write errors.
   }
 }
 
-function resolveSameOriginUrl(baseUrl, ext, originBase) {
-  if (!baseUrl) return null;
+function browserStorage() {
   try {
-    const base = new URL(originBase || globalThis.location?.href || 'https://example.invalid/');
-    const resolved = new URL(`${baseUrl}${ext}`, base);
-    if (resolved.origin !== base.origin || !['https:', 'http:'].includes(resolved.protocol)) return null;
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function resolveSameOriginUrl(value, baseUrl, originBase = baseUrl) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const resolved = new URL(value, baseUrl);
+    if (resolved.origin !== new URL(originBase).origin || !['https:', 'http:'].includes(resolved.protocol) ||
+        resolved.username || resolved.password) return null;
     return resolved.href;
   } catch {
     return null;
   }
 }
 
-function candidateAudioUrls(audioBase, originBase) {
+function withExtension(base, extension) {
+  const url = new URL(base);
+  url.pathname += extension;
+  return url.href;
+}
+
+function candidateAudioUrls(audioBase) {
   const probe = typeof globalThis.Audio === 'function' ? new globalThis.Audio() : null;
   const prefersOgg = !probe || Boolean(probe.canPlayType?.('audio/ogg; codecs="opus"'));
   const order = prefersOgg ? ['.ogg', '.m4a'] : ['.m4a', '.ogg'];
-  return order.map(ext => resolveSameOriginUrl(audioBase, ext, originBase)).filter(Boolean);
+  return order.map(ext => withExtension(audioBase, ext));
+}
+
+function parseCatalog(data, manifestUrl, originBase) {
+  if (data?.schema !== 'cygnus.live_audio/1' || !Array.isArray(data.groups) || !Array.isArray(data.tracks)) {
+    return null;
+  }
+  const groups = new Map();
+  const tracks = new Map();
+  for (const group of data.groups) {
+    const id = group?.group_id ?? group?.id;
+    if (typeof id === 'string' && id && typeof group.label === 'string' && !groups.has(id)) {
+      groups.set(id, { group_id: id, label: group.label });
+    }
+  }
+  for (const track of data.tracks) {
+    if (!track || typeof track.id !== 'string' || !track.id || tracks.has(track.id) ||
+        !groups.has(track.group) || typeof track.title !== 'string' || typeof track.mode !== 'string' ||
+        !Number.isFinite(track.bpm) || track.bpm <= 0 || !Number.isFinite(track.root_hz) || track.root_hz <= 0 ||
+        !Array.isArray(track.scale_ratios) || track.scale_ratios.length !== 5 ||
+        !track.scale_ratios.every(ratio => Number.isFinite(ratio) && ratio > 0)) continue;
+    const base = resolveSameOriginUrl(track.base, manifestUrl, originBase);
+    const midi = resolveSameOriginUrl(track.midi, manifestUrl, originBase);
+    const musicxml = resolveSameOriginUrl(track.musicxml, manifestUrl, originBase);
+    if (base && midi && musicxml) {
+      const { id, group, title, mode, bpm, root_hz, scale_ratios } = track;
+      tracks.set(id, { id, group, title, mode, bpm, root_hz, scale_ratios: [...scale_ratios], base, midi, musicxml });
+    }
+  }
+  const defaultTrack = tracks.get(data.default_track);
+  return defaultTrack ? { groups: [...groups.values()], tracks, defaultTrack } : null;
 }
 
 export function computeFilterCutoff({ targetsPerSec = 0, activeWorkers = 0, live = false, playing = false, health = 'CONNECTING' } = {}) {
@@ -61,24 +113,34 @@ export function computeTransitDipHz(depthPpm) {
 
 export function createObservatoryAudio({
   audioBase = null,
-  originBase = globalThis.location?.href,
+  manifestUrl = null,
+  originBase = globalThis.location?.href || 'https://example.invalid/',
   AudioContextCtor = globalThis.AudioContext || globalThis.webkitAudioContext || null,
   fetchFn = globalThis.fetch ? (...args) => globalThis.fetch(...args) : null,
-  storage = globalThis.localStorage,
+  storage = browserStorage(),
   win = globalThis.window,
   doc = globalThis.document,
   onChange = null,
 } = {}) {
-  let enabled = readStoredPreference(storage);
+  const legacyBase = resolveSameOriginUrl(audioBase, originBase);
+  const manifestAddress = manifestUrl === null && legacyBase
+    ? new URL('manifest.json', legacyBase).href
+    : resolveSameOriginUrl(manifestUrl, originBase);
+  let enabled = readStorage(storage, STORAGE_KEY) !== 'off';
   let destroyed = false;
   let ctx = null;
   let masterGain = null;
   let bgmGain = null;
   let bgmFilter = null;
   let sfxGain = null;
-  let bgmSource = null;
-  let bgmBuffer = null;
-  let loadPromise = null;
+  let catalog = { groups: [], tracks: new Map() };
+  let catalogPromise = null;
+  let catalogRequest = null;
+  let activeTrack = null;
+  let loop = null;
+  let outgoing = null;
+  let request = null;
+  let decodeQueue = Promise.resolve();
   let unlockBound = false;
   let hidden = Boolean(doc?.hidden);
   let lastPingAt = -Infinity;
@@ -93,8 +155,16 @@ export function createObservatoryAudio({
     return {
       enabled,
       running: Boolean(ctx && ctx.state === 'running'),
-      loaded: Boolean(bgmBuffer),
+      loaded: Boolean(loop),
       supported: typeof AudioContextCtor === 'function',
+    };
+  }
+
+  function getCatalog() {
+    return {
+      groups: catalog.groups.map(group => ({ ...group })),
+      tracks: [...catalog.tracks.values()].map(track => ({ ...track, scale_ratios: [...track.scale_ratios] })),
+      activeTrackId: activeTrack?.id ?? null,
     };
   }
 
@@ -163,68 +233,210 @@ export function createObservatoryAudio({
     } else {
       masterGain.connect(ctx.destination);
     }
-    if (typeof ctx.addEventListener === 'function') {
-      ctx.addEventListener('statechange', () => {
-        if (!destroyed && ctx?.state === 'running') {
-          unbindUnlock();
-          applyMasterGain(0.35);
-          startLoopIfReady();
-        }
+    ctx.addEventListener?.('statechange', () => {
+      if (destroyed) return;
+      if (ctx.state === 'running') handleRunning();
+      else {
+        finishFade(true);
         notify();
-      });
-    }
+      }
+    });
     return ctx;
   }
 
-  function startLoopIfReady() {
-    if (!enabled || destroyed || !ctx || !bgmBuffer || bgmSource) return;
-    const source = ctx.createBufferSource();
-    source.buffer = bgmBuffer;
-    source.loop = true;
-    source.connect(bgmGain);
-    source.start(0);
-    bgmSource = source;
-    applyMasterGain(0.45);
-  }
-
-  function stopLoop() {
-    if (!bgmSource) return;
-    try {
-      bgmSource.stop();
-      bgmSource.disconnect();
-    } catch {
-      // Source may already be stopped.
+  function releaseLoop(voice, stop = true) {
+    if (!voice) return;
+    if (voice.source) {
+      voice.source.onended = null;
+      if (stop) voice.source.stop();
+      voice.source.disconnect();
+      voice.gain.disconnect();
+      voice.source.buffer = null;
     }
-    bgmSource = null;
+    voice.source = voice.gain = voice.buffer = null;
   }
 
-  async function loadScore() {
-    if (bgmBuffer || loadPromise || !audioBase || !fetchFn) return bgmBuffer;
-    const context = ensureGraph();
-    if (!context) return null;
-    const urls = candidateAudioUrls(audioBase, originBase);
-    if (!urls.length) return null;
-    loadPromise = (async () => {
-      for (const url of urls) {
-        if (destroyed) return null;
+  function finishFade(interrupted = false) {
+    if (!outgoing) return;
+    const fade = outgoing;
+    outgoing = null;
+    releaseLoop(fade.voice, interrupted);
+    if (interrupted && loop?.gain) {
+      const now = ctx.currentTime;
+      loop.gain.gain.cancelScheduledValues(now);
+      loop.gain.gain.setValueAtTime(1, now);
+    }
+    fade.finish();
+  }
+
+  function startLoopIfReady(previous = null) {
+    if (!enabled || destroyed || ctx?.state !== 'running' || !loop || loop.source) return false;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    const fading = Boolean(previous?.source);
+    source.buffer = loop.buffer;
+    source.loop = true;
+    source.connect(gain);
+    gain.connect(bgmGain);
+    gain.gain.setValueAtTime(fading ? 0 : 1, now);
+    source.start(now);
+    loop.buffer = null;
+    loop.source = source;
+    loop.gain = gain;
+
+    if (fading) {
+      const end = now + CROSSFADE_SECONDS;
+      let finish;
+      const done = new Promise(resolve => { finish = resolve; });
+      const transition = { voice: previous, done, finish };
+      outgoing = transition;
+      previous.source.onended = () => {
+        if (outgoing === transition) finishFade();
+      };
+      previous.gain.gain.setValueAtTime(1, now);
+      previous.gain.gain.linearRampToValueAtTime(0, end);
+      gain.gain.linearRampToValueAtTime(1, end);
+      previous.source.stop(end);
+    } else {
+      releaseLoop(previous);
+    }
+    return true;
+  }
+
+  function usableResponse(response) {
+    return response?.ok && (!response.url || Boolean(resolveSameOriginUrl(response.url, originBase)));
+  }
+
+  function loadCatalog() {
+    if (catalogPromise) return catalogPromise;
+    catalogPromise = Promise.resolve().then(async () => {
+      if (destroyed) return;
+      let parsed = null;
+      if (manifestAddress && fetchFn) {
+        const controller = new AbortController();
+        catalogRequest = controller;
         try {
-          const response = await fetchFn(url, { credentials: 'same-origin' });
-          if (!response?.ok) continue;
-          const bytes = await response.arrayBuffer();
-          if (destroyed || !ctx) return null;
-          const decoded = await ctx.decodeAudioData(bytes.slice(0));
-          if (destroyed) return null;
-          bgmBuffer = decoded;
-          if (enabled) startLoopIfReady();
-          notify();
-          return decoded;
+          const response = await fetchFn(manifestAddress, { ...FETCH_OPTIONS, signal: controller.signal });
+          if (!destroyed && usableResponse(response) && typeof response.json === 'function') {
+            parsed = parseCatalog(await response.json(), manifestAddress, originBase);
+          }
         } catch {
-          // Try next codec candidate.
+          // Older deployments can still serve the original single-track loop.
+        } finally {
+          catalogRequest = null;
         }
       }
-      return null;
-    })();
-    return loadPromise;
+      if (destroyed) return;
+      if (!parsed && legacyBase) {
+        const track = { ...DEFAULT_TRACK, base: legacyBase, midi: withExtension(legacyBase, '.mid'),
+          musicxml: withExtension(legacyBase, '.musicxml') };
+        parsed = {
+          groups: [{ group_id: track.group, label: 'Celestial Lore' }],
+          tracks: new Map([[track.id, track]]),
+          defaultTrack: track,
+        };
+      }
+      if (parsed) {
+        catalog = parsed;
+        activeTrack = catalog.tracks.get(readStorage(storage, TRACK_KEY)) || parsed.defaultTrack;
+        notify();
+      }
+    });
+    return catalogPromise;
+  }
+
+  function cancelRequest() {
+    const stale = request;
+    request = null;
+    stale?.controller.abort();
+  }
+
+  function decodeScore(job, bytes) {
+    // The retiring source owns the second buffer until its onended event.
+    const task = decodeQueue.then(async () => {
+      if (request !== job) return false;
+      if (outgoing) await outgoing.done;
+      if (request !== job) return false;
+      const buffer = await ctx.decodeAudioData(bytes);
+      if (request !== job) return false;
+      const previous = loop;
+      loop = { track: job.track, buffer, source: null, gain: null };
+      activeTrack = job.track;
+      if (job.persist) writeStorage(storage, TRACK_KEY, activeTrack.id);
+      if (!startLoopIfReady(previous)) releaseLoop(previous);
+      notify();
+      return true;
+    });
+    decodeQueue = task.then(() => {}, () => {});
+    return task;
+  }
+
+  async function fetchScore(job) {
+    for (const url of candidateAudioUrls(job.track.base)) {
+      if (request !== job) return false;
+      try {
+        const response = await fetchFn(url, { ...FETCH_OPTIONS, signal: job.controller.signal });
+        if (request !== job) return false;
+        if (!usableResponse(response)) continue;
+        const bytes = await response.arrayBuffer();
+        if (request !== job) return false;
+        return await decodeScore(job, bytes);
+      } catch {
+        // Try the other codec while this track is still requested.
+      }
+    }
+    return false;
+  }
+
+  function requestScore(track, persist = false) {
+    if (destroyed || !ctx || !fetchFn) return Promise.resolve(false);
+    if (request?.track === track) {
+      request.persist ||= persist;
+      return request.promise;
+    }
+    cancelRequest();
+    if (loop?.track === track) {
+      if (persist) writeStorage(storage, TRACK_KEY, track.id);
+      return Promise.resolve(true);
+    }
+    const job = { track, persist, controller: new AbortController() };
+    request = job;
+    job.promise = Promise.resolve().then(() => fetchScore(job)).finally(() => {
+      if (request === job) request = null;
+    });
+    return job.promise;
+  }
+
+  async function selectTrack(trackId) {
+    await loadCatalog();
+    const track = catalog.tracks.get(trackId);
+    if (destroyed || !track) return false;
+    activeTrack = track;
+    writeStorage(storage, TRACK_KEY, track.id);
+    if (request && request.track.id !== track.id) {
+      request.controller?.abort?.();
+      request = null;
+    }
+    if (!enabled || !ctx || ctx.state !== 'running') {
+      if (loop && loop.trackId !== track.id) stopLoop(loop);
+      notify();
+      return true;
+    }
+    return requestScore(track, true);
+  }
+
+  function handleRunning() {
+    if (destroyed || !enabled || ctx?.state !== 'running') return;
+    unbindUnlock();
+    applyMasterGain(0.35);
+    startLoopIfReady();
+    loadCatalog().then(() => {
+      if (enabled && ctx?.state === 'running' && activeTrack && (!loop || loop.trackId !== activeTrack.id) && !request) {
+        requestScore(activeTrack);
+      }
+    });
+    notify();
   }
 
   function unbindUnlock() {
@@ -247,27 +459,15 @@ export function createObservatoryAudio({
     if (!enabled || destroyed) return;
     const context = ensureGraph();
     if (!context) return;
-    loadScore();
     if (context.state === 'running') {
-      unbindUnlock();
-      startLoopIfReady();
-      applyMasterGain(0.35);
-      notify();
+      handleRunning();
       return;
     }
     bindUnlock();
     try {
       const pending = context.resume?.();
       if (pending && typeof pending.then === 'function') {
-        pending.then(() => {
-          if (destroyed || !enabled) return;
-          if (context.state === 'running') {
-            unbindUnlock();
-            startLoopIfReady();
-            applyMasterGain(0.35);
-            notify();
-          }
-        }).catch(() => {
+        pending.then(handleRunning).catch(() => {
           // Autoplay blocked until first interaction; unlock listeners stay armed.
         });
       }
@@ -325,10 +525,12 @@ export function createObservatoryAudio({
     if (dropped) {
       return playTone({ freq: 118, endFreq: 72, duration: 0.055, gain: 0.06, type: 'triangle', attack: 0.003 });
     }
-    const base = TIER_PING_HZ[tier] || TIER_PING_HZ.T0;
+    const tuning = activeTrack || DEFAULT_TRACK;
+    const ratio = tier === 'T4' ? 2 : tuning.scale_ratios[TIER_DEGREE.get(tier) ?? 0];
+    const base = tuning.root_hz * ratio;
     const amp = 0.02 + 0.035 * clamp(Number.isFinite(freshness) ? freshness : 1, 0, 1);
     playTone({ freq: base, duration: 0.16, gain: amp, type: 'sine', attack: 0.005 });
-    playTone({ freq: base * 1.5, duration: 0.11, gain: amp * 0.25, type: 'sine', attack: 0.006 });
+    playTone({ freq: base * tuning.scale_ratios[3], duration: 0.11, gain: amp * 0.25, type: 'sine', attack: 0.006 });
     return true;
   }
 
@@ -337,15 +539,17 @@ export function createObservatoryAudio({
     const nowMs = ctx.currentTime * 1000;
     if (nowMs - lastStageAt < 150) return false;
     lastStageAt = nowMs;
-    const idx = clamp(Math.floor(stageIndex), 0, LYDIAN_STAGE_HZ.length - 1);
-    return playTone({ freq: LYDIAN_STAGE_HZ[idx], duration: 0.095, gain: 0.028, type: 'sine', attack: 0.003 });
+    const tuning = activeTrack || DEFAULT_TRACK;
+    const idx = clamp(Math.floor(stageIndex) || 0, 0, tuning.scale_ratios.length - 1);
+    const freq = tuning.root_hz * tuning.scale_ratios[idx];
+    return playTone({ freq, duration: 0.095, gain: 0.028, type: 'sine', attack: 0.003 });
   }
 
   function playTransitDip(depthPpm) {
     const dipHz = computeTransitDipHz(depthPpm);
     if (!dipHz || !sfxReady()) return false;
     const now = ctx.currentTime;
-    const base = 587.33; // D5
+    const base = (activeTrack || DEFAULT_TRACK).root_hz;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = 'sine';
@@ -377,12 +581,13 @@ export function createObservatoryAudio({
     const desired = Boolean(next);
     if (desired === enabled && (!desired || ctx?.state === 'running')) return enabled;
     enabled = desired;
-    if (persist) writeStoredPreference(storage, enabled);
+    if (persist) writeStorage(storage, STORAGE_KEY, enabled ? 'on' : 'off');
     if (enabled) {
       tryResume();
       if (feedback) playSwitchClick(true);
     } else {
       unbindUnlock();
+      if (request && !request.persist) cancelRequest();
       if (feedback) playSwitchClick(false);
       applyMasterGain(0.08);
       if (ctx && typeof ctx.suspend === 'function' && ctx.state === 'running') {
@@ -408,6 +613,7 @@ export function createObservatoryAudio({
   }
 
   function start() {
+    loadCatalog();
     if (enabled) tryResume();
     notify();
   }
@@ -419,7 +625,11 @@ export function createObservatoryAudio({
     if (doc?.removeEventListener) {
       doc.removeEventListener('visibilitychange', handleVisibility);
     }
-    stopLoop();
+    catalogRequest?.abort();
+    cancelRequest();
+    finishFade(true);
+    releaseLoop(loop);
+    loop = null;
     if (ctx && typeof ctx.close === 'function') {
       try {
         const p = ctx.close();
@@ -434,6 +644,8 @@ export function createObservatoryAudio({
 
   return {
     getState,
+    getCatalog,
+    selectTrack,
     start,
     setEnabled,
     toggle,

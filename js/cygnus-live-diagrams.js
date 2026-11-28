@@ -701,6 +701,10 @@ function createToolbar(view) {
     if (isLive(view.state)) view.navigate(() => view.engine.pause());
   });
   rocker.append(liveTab, replayTab);
+  const cupolaBtn = button('3D CUPOLA', () => {
+    view.audio?.playSwitchClick(true);
+    view.toggleCupola?.();
+  }, {class: 'cl-cupola-toggle', 'aria-pressed': 'false', 'aria-label': 'Open 3D space observatory'});
   const play = button('▶', () => {
     view.audio?.playSwitchClick(!playing(view.state));
     view.navigate(() => playing(view.state) ? view.engine.pause() : view.engine.playReplay());
@@ -727,6 +731,7 @@ function createToolbar(view) {
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
   const integrity = node('div', {class: 'cl-integrity'});
+  const trackSelect = node('select', {class: 'cl-track-select', 'aria-label': 'Soundtrack theme', hidden: ''});
   const audioBtn = button('AUDIO ON', () => {
     view.audio?.toggle();
     updateAudio();
@@ -735,14 +740,19 @@ function createToolbar(view) {
   let pointer = false;
   let clockSecond = -1;
   let runOptions = new Map();
+  let trackCatalogKey = '';
 
   run.append(select);
   track.append(progress, slider);
   scrub.append(track, frame);
   integrity.append(healthBadge, security);
-  health.append(clock, waveform, integrity, audioBtn);
-  controls.append(rocker, play, speed, run);
+  health.append(clock, waveform, integrity, trackSelect, audioBtn);
+  controls.append(rocker, cupolaBtn, play, speed, run);
   el.append(controls, scrub, health);
+
+  trackSelect.addEventListener('change', () => {
+    if (trackSelect.value) view.audio?.selectTrack(trackSelect.value);
+  });
 
   select.addEventListener('change', () => view.navigate(() => {
     if (view.state.selectedWorkerLane != null) view.engine.filterWorker(null);
@@ -842,6 +852,40 @@ function createToolbar(view) {
     audioBtn.dataset.audio = on ? 'on' : 'off';
     audioBtn.setAttribute('aria-label', on ? 'Audio on (press M to mute)' : 'Audio off (press M to unmute)');
     audioBtn.title = on ? 'Mute audio (M)' : 'Enable audio (M)';
+    const catalog = view.audio?.getCatalog?.();
+    const tracks = catalog?.tracks || [];
+    if (tracks.length > 1) {
+      const key = tracks.map(t => `${t.id}:${t.group}`).join('|');
+      if (key !== trackCatalogKey) {
+        trackCatalogKey = key;
+        while (trackSelect.firstChild) trackSelect.firstChild.remove();
+        const groups = catalog.groups?.length ? catalog.groups : [{id: 'default', label: 'Soundtrack'}];
+        for (const group of groups) {
+          const gid = group.group_id ?? group.id;
+          const groupTracks = tracks.filter(t => t.group === gid);
+          if (!groupTracks.length) continue;
+          const optgroup = node('optgroup', {label: group.label});
+          for (const item of groupTracks) {
+            const opt = node('option', {value: item.id}, item.title);
+            opt.title = `${item.title} (${item.mode}, ${item.bpm} BPM)`;
+            optgroup.append(opt);
+          }
+          trackSelect.append(optgroup);
+        }
+      }
+      trackSelect.hidden = false;
+      if (catalog.activeTrackId && trackSelect.value !== catalog.activeTrackId) {
+        trackSelect.value = catalog.activeTrackId;
+      }
+    } else {
+      trackSelect.hidden = true;
+    }
+  }
+
+  function updateCupola(open) {
+    cupolaBtn.setAttribute('aria-pressed', String(Boolean(open)));
+    cupolaBtn.textContent = open ? '2D DECK' : '3D CUPOLA';
+    cupolaBtn.setAttribute('aria-label', open ? 'Return to 2D instrument deck' : 'Open 3D space observatory');
   }
 
   function paint(colors, fsm) {
@@ -856,7 +900,7 @@ function createToolbar(view) {
     if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState, transparent: true});
   }
 
-  return {el, update, updateAudio, paint};
+  return {el, update, updateAudio, updateCupola, paint};
 }
 
 function isLive(state) { return state.cursorMode?.toLowerCase() === 'live'; }
@@ -997,8 +1041,9 @@ export function mountLiveDiagrams(root) {
   if (mounted.has(root)) return mounted.get(root);
   const compact = root.dataset.mode === 'compact';
   const historyUrl = root.dataset.historyUrl;
+  const streamUrl = root.dataset.streamUrl || null;
   const fullUrl = safeUrl(root.dataset.fullUrl, document.baseURI);
-  const engine = createLiveEngine({historyUrl});
+  const engine = createLiveEngine({historyUrl, streamUrl});
   const events = new AbortController();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const backdrop = compact ? null : node('canvas', {class: 'cl-backdrop', 'aria-hidden': 'true'});
@@ -1025,9 +1070,12 @@ export function mountLiveDiagrams(root) {
   let backdropSurface;
   let pinnedBatch = null;
   let audio = null;
+  let skyCatalogue = null;
+  let cupola = null;
+  let cupolaOpening = false;
 
   const view = {
-    compact, engine, events, state: engine.getState(), requestPaint, pin,
+    compact, engine, events, state: engine.getState(), requestPaint, pin, toggleCupola,
     get audio() { return audio; },
     get model() { return model; },
     get pinned() {
@@ -1082,6 +1130,7 @@ export function mountLiveDiagrams(root) {
   const toolbar = compact ? null : createToolbar(view);
   audio = compact ? null : createObservatoryAudio({
     audioBase: root.dataset.audioUrl || null,
+    manifestUrl: root.dataset.audioManifest || null,
     originBase: document.baseURI,
     win: window,
     doc: document,
@@ -1105,6 +1154,41 @@ export function mountLiveDiagrams(root) {
   consoleEl.append(status);
   root.append(consoleEl);
 
+  function closeCupola() {
+    cupolaOpening = false;
+    if (cupola) {
+      const active = cupola;
+      cupola = null;
+      active.destroy();
+    }
+    toolbar?.updateCupola(false);
+  }
+
+  function toggleCupola() {
+    if (compact || events.signal.aborted) return;
+    if (cupola || cupolaOpening) {
+      closeCupola();
+      return;
+    }
+    cupolaOpening = true;
+    toolbar?.updateCupola(true);
+    import('./cygnus-live-cupola.js').then(mod => {
+      if (!cupolaOpening || events.signal.aborted) return;
+      cupolaOpening = false;
+      cupola = mod.mountSpaceCupola(document.body, {
+        catalogue: skyCatalogue,
+        targets: model.targets,
+        workers: model.workers,
+        pinned: view.pinned ?? null,
+        onSelectTarget: target => pin(target),
+        onClose: () => closeCupola(),
+      });
+      if (view.pinned) cupola.focusTarget(view.pinned);
+    }).catch(() => {
+      closeCupola();
+    });
+  }
+
   function pin(target) {
     if (!target) return;
     pinnedBatch = target.batch ?? null;
@@ -1117,6 +1201,7 @@ export function mountLiveDiagrams(root) {
       if (!isLive(view.state) && cycle && target.batch && cycle !== target.batch) engine.selectBatch(target.batch);
       engine.selectTarget(target.slug);
     });
+    cupola?.update({targets: model.targets, workers: model.workers, pinned: view.pinned ?? target});
   }
 
   function readLink() {
@@ -1251,6 +1336,7 @@ export function mountLiveDiagrams(root) {
       card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell') ? hovered : null);
       sky?.updatePreview(current);
       inspector?.update(current);
+      cupola?.update({targets: model.targets, workers: model.workers, pinned: view.pinned ?? null});
     }
     colors ??= palette(root);
     if (backdropFsm) {
@@ -1340,6 +1426,7 @@ export function mountLiveDiagrams(root) {
 
   function destroy() {
     events.abort();
+    closeCupola();
     clearPendingLink();
     resize?.disconnect();
     theme.disconnect();
@@ -1358,6 +1445,16 @@ export function mountLiveDiagrams(root) {
   audio?.start();
   loop.start();
   engine.start();
+  if (!compact && backdropFsm) {
+    import('./cygnus-live-cupola.js').then(mod => mod.loadSkyCatalogue()).then(cat => {
+      if (events.signal.aborted) return;
+      skyCatalogue = cat;
+      backdropFsm.setCatalogue(cat);
+      requestPaint();
+    }).catch(() => {
+      // Seeded backdrop remains active if catalogue fetch is unavailable.
+    });
+  }
   if (historyUrl) {
     engine.loadHistory(historyUrl).catch(() => {
       if (events.signal.aborted) return;

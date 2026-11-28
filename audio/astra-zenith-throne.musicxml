@@ -1,0 +1,3113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <work><work-title>Astra, Weaver of the Zenith Throne</work-title></work>
+  <identification>
+    <creator type="composer">Project Cygnus Observatory</creator>
+    <encoding><software>tools/compose_live_audio.py</software></encoding>
+  </identification>
+  <part-list>
+    <score-part id="P1">
+      <part-name>Zenith Voices</part-name>
+      <score-instrument id="P1-I1"><instrument-name>Zenith Voices</instrument-name></score-instrument>
+      <midi-instrument id="P1-I1">
+        <midi-channel>1</midi-channel>
+        <midi-program>54</midi-program>
+        <volume>64.6</volume>
+        <pan>0.0</pan>
+      </midi-instrument>
+    </score-part>
+    <score-part id="P2">
+      <part-name>Five-Note Celesta</part-name>
+      <score-instrument id="P2-I1"><instrument-name>Five-Note Celesta</instrument-name></score-instrument>
+      <midi-instrument id="P2-I1">
+        <midi-channel>2</midi-channel>
+        <midi-program>9</midi-program>
+        <volume>55.1</volume>
+        <pan>12.7</pan>
+      </midi-instrument>
+    </score-part>
+    <score-part id="P3">
+      <part-name>Left Harp</part-name>
+      <score-instrument id="P3-I1"><instrument-name>Left Harp</instrument-name></score-instrument>
+      <midi-instrument id="P3-I1">
+        <midi-channel>3</midi-channel>
+        <midi-program>47</midi-program>
+        <volume>59.8</volume>
+        <pan>-52.0</pan>
+      </midi-instrument>
+    </score-part>
+    <score-part id="P4">
+      <part-name>Right Harp</part-name>
+      <score-instrument id="P4-I1"><instrument-name>Right Harp</instrument-name></score-instrument>
+      <midi-instrument id="P4-I1">
+        <midi-channel>4</midi-channel>
+        <midi-program>47</midi-program>
+        <volume>59.8</volume>
+        <pan>53.4</pan>
+      </midi-instrument>
+    </score-part>
+    <score-part id="P5">
+      <part-name>Viola</part-name>
+      <score-instrument id="P5-I1"><instrument-name>Viola</instrument-name></score-instrument>
+      <midi-instrument id="P5-I1">
+        <midi-channel>5</midi-channel>
+        <midi-program>42</midi-program>
+        <volume>59.1</volume>
+        <pan>-9.8</pan>
+      </midi-instrument>
+    </score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>9</beats><beat-type>8</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <direction placement="above">
+        <direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>72</per-minute></metronome></direction-type>
+        <sound tempo="72"/>
+      </direction>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="2">
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="3">
+      <note dynamics="42.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="4">
+      <note dynamics="42.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="5">
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="6">
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="7">
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="8">
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="9">
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="10">
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="11">
+      <note dynamics="42.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="12">
+      <note dynamics="42.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="13">
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="14">
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="15">
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+    </measure>
+    <measure number="16">
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="stop"/>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="stop"/><tied type="start"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+      <note dynamics="42.2">
+        <chord/>
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+  </part>
+  <part id="P2">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>9</beats><beat-type>8</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="2">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="3">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="4">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="5">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="6">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="7">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="8">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="9">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="10">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="11">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="12">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>E</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>A</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="13">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="14">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="15">
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+    </measure>
+    <measure number="16">
+      <note>
+        <rest/>
+        <duration>2</duration>
+        <voice>1</voice>
+        <type>eighth</type>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="54.4">
+        <pitch><step>D</step><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="42.2">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="48.9">
+        <pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>F</step><alter>1</alter><octave>6</octave></pitch>
+        <duration>4</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+    </measure>
+  </part>
+  <part id="P3">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>9</beats><beat-type>8</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note dynamics="48.9">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="2">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="3">
+      <note dynamics="48.9">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="4">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="5">
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="6">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="7">
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="8">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="9">
+      <note dynamics="48.9">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="10">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="11">
+      <note dynamics="48.9">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="12">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="13">
+      <note dynamics="48.9">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="14">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="15">
+      <note dynamics="48.9">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="16">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+  </part>
+  <part id="P4">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>9</beats><beat-type>8</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="2">
+      <note dynamics="48.9">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="3">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="4">
+      <note dynamics="48.9">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="5">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="6">
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="7">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="8">
+      <note dynamics="48.9">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>G</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="9">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="10">
+      <note dynamics="48.9">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="11">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="12">
+      <note dynamics="48.9">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>F</step><alter>1</alter><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="13">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="14">
+      <note dynamics="48.9">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+    <measure number="15">
+      <note><rest measure="yes"/><duration>18</duration><voice>1</voice></note>
+    </measure>
+    <measure number="16">
+      <note dynamics="48.9">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>6</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <backup><duration>18</duration></backup>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note dynamics="41.1">
+        <pitch><step>A</step><octave>5</octave></pitch>
+        <duration>6</duration>
+        <voice>2</voice>
+        <type>quarter</type>
+        <dot/>
+      </note>
+      <note>
+        <rest/>
+        <duration>3</duration>
+        <voice>2</voice>
+        <type>eighth</type>
+        <dot/>
+      </note>
+    </measure>
+  </part>
+  <part id="P5">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>9</beats><beat-type>8</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="2">
+      <note dynamics="47.8">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="47.8">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="3">
+      <note dynamics="51.1">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="4">
+      <note dynamics="45.6">
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="5">
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="6">
+      <note dynamics="47.8">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="47.8">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="7">
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="8">
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="9">
+      <note dynamics="52.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>E</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="10">
+      <note dynamics="47.8">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="47.8">
+        <pitch><step>G</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="11">
+      <note dynamics="51.1">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>B</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="12">
+      <note dynamics="45.6">
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>F</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="13">
+      <note dynamics="52.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="52.2">
+        <pitch><step>F</step><alter>1</alter><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="14">
+      <note dynamics="47.8">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="47.8">
+        <pitch><step>A</step><octave>3</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="15">
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="51.1">
+        <pitch><step>C</step><alter>1</alter><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+    <measure number="16">
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>16</duration>
+        <tie type="start"/>
+        <voice>1</voice>
+        <type>whole</type>
+        <notations><tied type="start"/></notations>
+      </note>
+      <note dynamics="45.6">
+        <pitch><step>A</step><octave>4</octave></pitch>
+        <duration>2</duration>
+        <tie type="stop"/>
+        <voice>1</voice>
+        <type>eighth</type>
+        <notations><tied type="stop"/></notations>
+      </note>
+    </measure>
+  </part>
+</score-partwise>

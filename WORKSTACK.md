@@ -2,16 +2,16 @@
 
 ## Open
 
-- Cygnus Live Observatory v6 (`feat/cygnus-live-v6-audio`): MuseScore MIDI/MusicXML `Nocturnus Cygni` score rendered with `MuseScore_General_Full.sf3` into self-hosted `.ogg`/`.m4a` loops, plus ON-by-default `cygnus-live-audio.js` with `AUDIO ON / OFF` toggle (`M` key), first-interaction autoplay unlock, and calculation-driven telemetry SFX.
+- Cygnus Live Observatory v7 (`feat/cygnus-live-v7-cupola`): 9-track MuseScore General SF3 catalogue (`Celestial Lore` + `Frontier Deities`), verified 8,404 Yale Bright Stars + 12,288 Gaia DR3 Milky Way backdrop, Braille/depth ASCII shaders, lazy-loaded full-screen 3D floating Space Observatory Cupola (pinned self-hosted Three.js 0.170.0), and `cygnus.live_frame/3` direct SSE client support.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored Cygnus Live Observatory v6 MuseScore audio assets (`cygnus-nocturne.{ogg,m4a,mid,musicxml}`), ON-by-default `cygnus-live-audio.js`, updated `cygnus-live-diagrams.js`, `cygnus-live.css`, and `cygnus-live.html` with matching SHA-256 checksums.
-Next: Merge feat/cygnus-live-v6-audio to main and verify live HTTP 200 on mariyaholic.github.io.
-Files: cygnus-live.html, js/{cygnus-live-audio.js,cygnus-live-diagrams.js}, css/cygnus-live.css, audio/cygnus-nocturne.{ogg,m4a,mid,musicxml}, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed (12/12); Playwright desktop/mobile audio toggle and HTTP 200 check passed (0 console errors); no new SIM incident
+Done: Vendored Cygnus Live Observatory v7 assets (9 MuseScore SF3 themes + manifest, Yale/Gaia binary sky catalogue, self-hosted Three.js 0.170.0, cygnus-live-cupola.js, updated engine/anim/audio/diagrams/CSS, and cygnus-live.html) with 50/50 matching SHA-256 checksums.
+Next: Merge feat/cygnus-live-v7-cupola to main and verify live HTTP 200 on mariyaholic.github.io.
+Files: cygnus-live.html, js/{cygnus-live-engine.js,cygnus-live-anim.js,cygnus-live-audio.js,cygnus-live-cupola.js,cygnus-live-diagrams.js}, js/sky/*, js/vendor/*, css/cygnus-live.css, audio/*, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed (50/50); Playwright desktop 2D Console, WebGL 3D Cupola, and mobile checks passed; uika session check and encore lint passed; no new SIM incident
 Blockers: none
 ```
 
