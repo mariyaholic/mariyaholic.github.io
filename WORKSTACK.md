@@ -2,16 +2,16 @@
 
 ## Open
 
-- Cygnus Live Observatory v5 (`feat/cygnus-live-v5`): Latin astronomical panel headings (`SPHAERA CAELESTIS`, `TRANSITUS LUCIS`, `TABULA STELLARUM`, `DUCTUS SIDEREUS`) and calculation-driven motion across the instrument bus, health freshness trace, IAU GMST backdrop, and astrolabe rim arc.
+- Cygnus Live Observatory v6 (`feat/cygnus-live-v6-audio`): MuseScore MIDI/MusicXML `Nocturnus Cygni` score rendered with `MuseScore_General_Full.sf3` into self-hosted `.ogg`/`.m4a` loops, plus ON-by-default `cygnus-live-audio.js` with `AUDIO ON / OFF` toggle (`M` key), first-interaction autoplay unlock, and calculation-driven telemetry SFX.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored Cygnus Live Observatory v5 JS modules (Latin panel headings and calculation-driven bus, freshness waveform, GMST backdrop, and astrolabe telemetry) with matching SHA-256 checksums.
-Next: Complete gpt-6.2-astra verification and merge feat/cygnus-live-v5 to main.
-Files: js/{cygnus-live-engine.js,cygnus-live-anim.js,cygnus-live-diagrams.js}, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed (7/7); Playwright visual check passed (0 HTTP 4xx/5xx, 0 console errors); no new SIM incident
+Done: Vendored Cygnus Live Observatory v6 MuseScore audio assets (`cygnus-nocturne.{ogg,m4a,mid,musicxml}`), ON-by-default `cygnus-live-audio.js`, updated `cygnus-live-diagrams.js`, `cygnus-live.css`, and `cygnus-live.html` with matching SHA-256 checksums.
+Next: Merge feat/cygnus-live-v6-audio to main and verify live HTTP 200 on mariyaholic.github.io.
+Files: cygnus-live.html, js/{cygnus-live-audio.js,cygnus-live-diagrams.js}, css/cygnus-live.css, audio/cygnus-nocturne.{ogg,m4a,mid,musicxml}, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: sha256sum --strict -c data/live-history/VENDOR.sha256 passed (12/12); Playwright desktop/mobile audio toggle and HTTP 200 check passed (0 console errors); no new SIM incident
 Blockers: none
 ```
 
