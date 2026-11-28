@@ -34,8 +34,8 @@ function button(label, click, attrs = {}) {
   return el;
 }
 
-function panel(title, className = '') {
-  const el = node('section', {class: `cl-panel ${className}`, 'aria-label': title});
+function panel(title, english, className = '') {
+  const el = node('section', {class: `cl-panel ${className}`, 'aria-label': `${title} — ${english}`});
   const heading = node('div', {class: 'cl-panel-head'});
   heading.append(node('h2', {}, title));
   el.append(heading);
@@ -228,7 +228,7 @@ function bindCanvasPointer(plate, well, fsm, view, {hover, select} = {}) {
 function createPunchCard(view, fullUrl) {
   const {compact} = view;
   const fsm = createPunchCardFSM();
-  const [el, head] = compact ? [node('div'), null] : panel('Batch Punch Card');
+  const [el, head] = compact ? [node('div'), null] : panel('Tabula Stellarum', 'Batch Punch Card');
   const well = node('div', {class: 'cl-surface cl-card'});
   const layer = canvas(true);
   const scroll = node('div', {class: 'cl-card-scroll'});
@@ -455,7 +455,7 @@ function createPunchCard(view, fullUrl) {
 
 function createBus(view) {
   const fsm = createBusFSM();
-  const [el, head] = panel('ASCII Instrument Bus');
+  const [el, head] = panel('Ductus Sidereus', 'ASCII Instrument Bus');
   const clear = button('Clear lane filter', () => view.navigate(() => view.engine.filterWorker(null)));
   head.append(clear);
   const well = node('div', {class: 'cl-surface cl-bus'});
@@ -470,12 +470,12 @@ function createBus(view) {
 
   function invalidate() { geometry = null; }
 
-  function update(model, batchCount) {
+  function update(model, batchCount, metrics) {
     invalidate();
     const selectedLane = view.state.selectedWorkerLane;
     empty.hidden = model.workers.length > 0;
     clear.hidden = selectedLane == null;
-    fsm.updateWorkers(model.workers, selectedLane, batchCount);
+    fsm.updateWorkers(model.workers, selectedLane, batchCount, metrics);
     keyed(lanes, model.workers, worker => worker.lane, () => {
       const row = button('', () => {
         const lane = Number(row.dataset.key);
@@ -523,7 +523,7 @@ function createBus(view) {
 
 function createAstrolabe(view) {
   const fsm = createAstrolabeFSM();
-  const [el, head] = panel('Celestial Astrolabe');
+  const [el, head] = panel('Sphaera Caelestis', 'Celestial Astrolabe');
   const mode = button('2D RADAR', () => {
     fsm.toggleViewMode();
     updateMode();
@@ -603,7 +603,7 @@ function createAstrolabe(view) {
 
 function createInspector(view) {
   const fsm = createTransitFSM();
-  const [el, head] = panel('Transit Simulator', 'cl-inspector');
+  const [el, head] = panel('Transitus Lucis', 'Transit Simulator', 'cl-inspector');
   const tools = node('div', {class: 'cl-panel-tools'});
   const steps = node('div', {class: 'cl-step', role: 'group', 'aria-label': 'Step through targets'});
   const prev = button('←', () => view.stepTarget(-1), {'aria-label': 'Previous target'});
@@ -848,22 +848,23 @@ function updateHealth(badge, state) {
 function verificationCounts({stats}) {
   const dropped = Object.entries(stats || {}).reduce((total, [key, count]) =>
     key.startsWith('dropped') && Number.isInteger(count) ? total + count : total, 0);
-  const accepted = stats?.accepted ?? 0;
-  return {accepted, dropped, text: `${accepted} verified · ${dropped} dropped`};
+  const verified = stats?.accepted ?? 0;
+  return {verified, dropped, text: `${verified} verified · ${dropped} dropped`};
 }
 
 function countersFor(state) {
   const entry = list(state.runs).find(entry => runId(entry) === runId(state.activeRun));
   const counts = state.tierTotals || {};
-  const processed = ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (counts[key] ?? 0), 0);
+  const processed = state.processed ??
+    ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (counts[key] ?? 0), 0);
   const usingHistory = entry?.history && !state.host;
-  const windowCount = list(state.batches).length;
+  const elapsedBatches = list(state.completedBatches ?? state.batches);
   return {
     totals: {
-      processed, batches: usingHistory ? entry.n_batches : windowCount,
+      processed, batches: elapsedBatches.length,
       T0: counts.T0 ?? 0, T1: counts.T1 ?? 0, T2: counts.T2 ?? 0, T3: counts.T3 ?? 0, closed: counts.closed ?? 0,
     },
-    goal: entry?.history && !usingHistory ? null : entry?.total_targets,
+    goal: state.goal,
     batchLabel: usingHistory ? 'BATCHES' : 'BATCHES · RECENT',
   };
 }
@@ -891,14 +892,20 @@ function createCounters() {
     goal = nextGoal;
     values[1].parentElement.firstElementChild.textContent = batchLabel;
     fsm.setTargets(totals);
-    fsm.setHealth(state.connState);
     const counts = verificationCounts(state);
-    signatureCounts.setTargets({processed: counts.accepted, closed: counts.dropped});
+    signatureCounts.setTargets({processed: counts.verified, closed: counts.dropped});
     verification.textContent = counts.text;
   }
 
-  function step(dt, reduced) {
-    fsm.step(dt, reduced);
+  function updateVerification(state) {
+    const {verified, dropped} = verificationCounts(state);
+    fsm.setMetrics({lastVerifiedUtc: state.lastVerifiedUtc, expectedIntervalS: state.expectedIntervalS,
+      verified, dropped, nowMs: Date.now()});
+    fsm.setHealth(state.connState);
+  }
+
+  function step(dt, reduced, nowMs) {
+    fsm.step(dt, reduced, nowMs);
     signatureCounts.step(dt, reduced);
   }
 
@@ -914,7 +921,7 @@ function createCounters() {
     for (const [i, label] of labels.entries()) if (values[i].textContent !== label) values[i].textContent = label;
   }
 
-  return {el, fsm, update, step, paint};
+  return {el, fsm, update, updateVerification, step, paint};
 }
 
 function createSummary(view, fullUrl) {
@@ -1144,7 +1151,7 @@ export function mountLiveDiagrams(root) {
     requestPaint();
   }
 
-  function render(dt, _now, reduced) {
+  function render(dt, now, reduced) {
     let batchChanged = false;
     if (dirty) {
       dirty = false;
@@ -1154,25 +1161,35 @@ export function mountLiveDiagrams(root) {
       summary?.update(model);
       toolbar?.update();
       counters?.update(state, counts);
-      bus?.update(model, counts.totals.batches);
       sky?.update(model);
-      if (backdropFsm) {
-        backdropFsm.setMotion({speed: state.replaySpeed, playing: playing(state), live: isLive(state)});
+      if (bus) {
+        const live = isLive(state);
+        const running = playing(state);
+        const replaySpeed = live ? 1 : state.replaySpeed;
+        const {totals, goal} = counts;
+        const elapsedBatches = list(state.completedBatches ?? state.batches);
+        bus.update(model, totals.batches, {
+          tierTotals: state.tierTotals, batches: elapsedBatches, processed: totals.processed, goal,
+          replaySpeed, playing: running, live,
+        });
+        sky.fsm.setTelemetry({
+          targetsPerSec: bus.fsm.getState().targetsPerSec,
+          progress: goal > 0 ? totals.processed / goal : 0, replaySpeed, playing: running,
+        });
+        backdropFsm.setMotion({speed: replaySpeed, playing: running, live, utc: state.activeUtc});
         const cycle = batchId(state.activeBatch) || model.columns.at(-1)?.cycle;
         const batch = cycle ? `${runId(state.activeRun)}/${cycle}` : null;
         batchChanged = batch !== null && batch !== backdropBatch;
         backdropBatch = batch;
-      }
-      if (bus) {
         const nextStages = new Map(model.workers.map(worker => [worker.lane, worker.stage]));
-        const cycle = model.columns.at(-1)?.cycle;
-        if ((cycle && cycle !== pulseCycle) || [...nextStages].some(([lane, stage]) =>
+        const latestCycle = model.columns.at(-1)?.cycle;
+        if ((latestCycle && latestCycle !== pulseCycle) || [...nextStages].some(([lane, stage]) =>
           workerStages.has(lane) && workerStages.get(lane) !== stage)) {
           bus.fsm.triggerBurst();
           sky.fsm.triggerStagePulse();
         }
         workerStages = nextStages;
-        pulseCycle = cycle;
+        pulseCycle = latestCycle;
       }
       const message = [isLive(state) ? 'Live' : 'Replay', state.connState.toLowerCase(),
         runId(state.activeRun), view.pinned && `Pinned ${targetName(view.pinned)}`,
@@ -1201,10 +1218,10 @@ export function mountLiveDiagrams(root) {
       }
     }
     card.fsm.step(dt, reduced);
-    bus?.fsm.step(dt, reduced);
+    bus?.fsm.step(dt, reduced, now);
     sky?.fsm.step(dt, reduced);
     inspector?.fsm.step(dt, reduced);
-    counters?.step(dt, reduced);
+    counters?.step(dt, reduced, Date.now());
     card.paint(colors);
     bus?.paint(colors);
     inspector?.paint(colors, current);
@@ -1219,6 +1236,7 @@ export function mountLiveDiagrams(root) {
     }
     view.state = state;
     model = modelFor(state);
+    counters?.updateVerification(state);
     dirty = previewDirty = true;
     if (autoPromoteCompact && state.stats.accepted > 0) {
       autoPromoteCompact = false;
