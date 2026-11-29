@@ -512,10 +512,12 @@ body.cl-page .skip:focus {
 .cl-glyph[data-outcome="closed"] { color: var(--cl-closed); }
 .cl-glyph[data-outcome="incomplete"] { color: var(--cl-inc); }
 .cl-card-scroll {
+  --cl-cell-height: 1.5rem;
   position: relative;
   overflow: auto;
   max-block-size: 15rem;
   padding: 0 3px 3px;
+  scroll-padding-top: var(--cl-cell-height);
   scrollbar-color: var(--cl-rule) var(--cl-well);
   overflow-anchor: none;
   scrollbar-gutter: stable;
@@ -526,12 +528,12 @@ body.cl-page .skip:focus {
 .cl-punch-column { flex-direction: column; flex: none; }
 .cl-punch-grid {
   --cl-cell-width: 2.15rem;
-  --cl-cell-height: 1.5rem;
   min-height: 2rem;
   align-items: stretch;
 }
 .cl-console .cl-punch-cell, .cl-console .cl-punch-summary, .cl-console .cl-batch-button {
   display: grid;
+  box-sizing: border-box;
   place-items: center;
   flex: none;
   width: var(--cl-cell-width);
@@ -554,6 +556,7 @@ body.cl-page .skip:focus {
 }
 .cl-console .cl-batch-button[data-shard="colab"] { color: var(--cl-cyan); }
 .cl-console .cl-batch-button[data-current="true"] { color: var(--cl-mint); border-bottom-color: var(--cl-mint); }
+.cl-console .cl-batch-button:hover:not(:disabled),
 .cl-console .cl-batch-button[aria-pressed="true"] { color: var(--cl-amber); background: #292117; }
 .cl-console .cl-punch-cell, .cl-console .cl-punch-summary { border: 1px solid var(--cl-grid); }
 .cl-console .cl-punch-summary { border-style: dashed; }
@@ -568,11 +571,14 @@ body.cl-page .skip:focus {
 }
 .cl-card :focus-visible { outline-offset: -2px; }
 .cl-preview {
-  min-height: 1.5em;
+  block-size: 1.5em;
   margin: .5rem 0 0;
   color: var(--cl-muted);
   font-size: .6875rem;
-  overflow-wrap: anywhere;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cl-bus-sub {
@@ -618,6 +624,7 @@ body.cl-page .skip:focus {
 .cl-cupola :focus-visible { outline: 2px solid #83e4ed; outline-offset: 2px; }
 
 [data-cygnus-live][data-mode="compact"] .cl-console { position: static; gap: .375rem; padding: 0; }
+.cl-console-compact .cl-card-scroll { scroll-padding-top: 0; }
 [data-cygnus-live][data-mode="compact"] .cl-punch-grid {
   --cl-cell-width: 1.5rem;
   flex-wrap: wrap;
@@ -659,8 +666,7 @@ body.cl-page .skip:focus {
   .cl-measurements { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cl-inspector-readout { min-block-size: 16.5rem; }
   .cl-console .cl-panel-tools button, .cl-console .cl-sky-select { min-height: 2.25rem; }
-  .cl-punch-grid { --cl-cell-height: 1.75rem; }
-  .cl-preview { min-height: 3em; }
+  .cl-card-scroll { --cl-cell-height: 1.75rem; }
   .cl-bus-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .cl-bus-head { font-size: .55rem; }
   .cl-bus-head span:first-child { display: none; }

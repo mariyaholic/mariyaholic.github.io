@@ -35,6 +35,7 @@ const STAGE_IDLE_DETAIL = {
 };
 const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', 'ink', 'muted',
   't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
+const CYCLE_ORDER = new Intl.Collator('en', {numeric: true});
 
 function formatBatchHeader(cycle, index) {
   const suffix = /-b(\d+)$/.exec(cycle || '');
@@ -97,7 +98,7 @@ function surface(canvasEl, maxDpr = Infinity) {
   const sx = width / bounds.width;
   const sy = height / bounds.height;
   ctx.setTransform(sx, 0, 0, sy, 0, 0);
-  return {ctx, bounds, sx, sy, width: bounds.width, height: bounds.height};
+  return {ctx, bounds, dpr, sx, sy, width: bounds.width, height: bounds.height};
 }
 
 function fill(paint, x, y, width, height, color) {
@@ -306,12 +307,19 @@ function createPunchCard(view, fullUrl) {
 
   function invalidate() { geometry = null; }
 
+  const controls = '.cl-punch-cell, .cl-punch-summary, .cl-batch-button';
+  if (!compact) grid.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || !event.target.matches(controls)) return;
+    event.preventDefault();
+    event.target.focus({preventScroll: true});
+  }, {signal: view.events.signal});
+
   grid.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const key = event.key;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
     const from = event.target;
-    if (!from.matches('.cl-punch-cell, .cl-punch-summary, .cl-batch-button')) return;
+    if (!from.matches(controls)) return;
     const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
     const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
     let next;
@@ -344,24 +352,42 @@ function createPunchCard(view, fullUrl) {
     }
   }, {signal: view.events.signal});
 
-  function reveal(cell) {
+  function viewport() {
     const bounds = scroll.getBoundingClientRect();
+    const left = bounds.left + scroll.clientLeft;
+    const top = bounds.top + scroll.clientTop;
+    return {left, top, right: left + scroll.clientWidth, bottom: top + scroll.clientHeight};
+  }
+
+  function reveal(cell) {
+    const bounds = viewport();
     const rect = cell.getBoundingClientRect();
-    const column = cell.matches('.cl-batch-button') ? null : cell.parentElement.parentElement;
-    const headerHeight = column?.firstElementChild.getBoundingClientRect().height ?? 0;
-    scroll.scrollLeft += Math.min(0, rect.left - bounds.left) +
-      Math.max(0, rect.right - bounds.left - scroll.clientWidth);
-    if (column) {
-      scroll.scrollTop += Math.min(0, rect.top - bounds.top - headerHeight) +
-        Math.max(0, rect.bottom - bounds.top - scroll.clientHeight);
+    const delta = (start, end, min, max) => {
+      if (start < min - 1) return start - min;
+      if (end > max + 1) return end - max;
+      return 0;
+    };
+    const dx = delta(rect.left, rect.right, bounds.left, bounds.right);
+    let dy = 0;
+    if (!cell.matches('.cl-batch-button')) {
+      const header = cell.parentElement.parentElement.firstElementChild;
+      const top = Math.max(bounds.top, header.getBoundingClientRect().bottom);
+      dy = delta(rect.top, rect.bottom, top, bounds.bottom);
     }
+    if (!dx && !dy) return;
+    if (dx) scroll.scrollLeft += dx;
+    if (dy) scroll.scrollTop += dy;
     invalidate();
     view.requestPaint();
   }
 
   function makeCell() {
     const cell = compact && fullUrl ? node('a', {class: 'cl-punch-cell cl-glyph'}) :
-      button('', event => view.pin(cellTargets.get(event.currentTarget)), {class: 'cl-punch-cell cl-glyph'});
+      button('', event => {
+        const target = cellTargets.get(event.currentTarget);
+        if (target) revealed = cellKey(target);
+        view.pin(target);
+      }, {class: 'cl-punch-cell cl-glyph'});
     view.bindPreview(cell, () => cellTargets.get(cell));
     return cell;
   }
@@ -442,13 +468,19 @@ function createPunchCard(view, fullUrl) {
 
   function updatePreview(current, hoveredCell) {
     const idle = compact ? 'Select a target to open it in the observatory.' : '—';
-    preview.textContent = current ? targetLabel(current, compact) : idle;
+    const label = current ? targetLabel(current, compact) : idle;
+    if (preview.textContent !== label) preview.textContent = label;
+    const title = current ? label : '';
+    if (preview.title !== title) preview.title = title;
     fsm.setHoverCell(cellKey(hoveredCell));
     fsm.setPinnedCell(cellKey(view.pinned));
   }
 
   function measure(p) {
     const {left, top} = p.bounds;
+    const bounds = viewport();
+    const clip = {left: bounds.left - left, top: bounds.top - top,
+      right: bounds.right - left, bottom: bounds.bottom - top};
     const local = el => {
       const r = el.getBoundingClientRect();
       return {x: r.left - left, y: r.top - top, width: r.width, height: r.height};
@@ -458,33 +490,41 @@ function createPunchCard(view, fullUrl) {
       active: col.dataset.key === cycle,
       cellCount: columns[colIndex]?.length ?? 0,
     }));
-    const headerBottom = headers.length ? Math.max(0, ...headers.map(h => h.y + h.height)) : 0;
+    const headerBottom = Math.max(clip.top, ...headers.map(h => h.y + h.height));
     const cells = [];
     for (const [colIndex, column] of columns.entries()) {
       const header = headers[colIndex];
-      if (header && (header.x + header.width <= 0 || header.x >= scroll.clientWidth)) continue;
+      if (header && (header.x + header.width <= clip.left || header.x >= clip.right)) continue;
       for (const [rowIndex, cell] of column.entries()) {
         const rect = local(cell);
-        if (rect.x + rect.width <= 0 || rect.x >= scroll.clientWidth ||
-            rect.y + rect.height <= headerBottom || rect.y >= scroll.clientHeight) continue;
+        if (rect.x + rect.width <= clip.left || rect.x >= clip.right ||
+            rect.y + rect.height <= headerBottom || rect.y >= clip.bottom) continue;
         const target = cellTargets.get(cell);
         cells.push({...rect, colIndex, rowIndex, key: cellKey(target), active: target.batch === cycle, summary: target.summary,
           outcome: cell.dataset.outcome});
       }
     }
-    return {headers, headerBottom, cells};
+    return {headers, headerBottom, cells, clip};
   }
 
   function paint(colors) {
-    const p = surface(layer);
-    if (!p) return;
+    if (geometry && geometry.p.dpr !== Math.min(window.devicePixelRatio || 1, 2)) geometry = null;
+    if (!geometry) {
+      const p = surface(layer, 2);
+      if (!p) return;
+      geometry = {p, ...measure(p)};
+    }
     if (!well.hasAttribute('data-drawn')) well.setAttribute('data-drawn', '');
+    const {p, headers, headerBottom, cells, clip} = geometry;
     const {ctx} = p;
-    geometry ??= measure(p);
     if (compact) fill(p, 0, 0, p.width, p.height, colors.well);
     else ctx.clearRect(0, 0, p.width, p.height);
-    const clipTop = compact ? 0 : geometry.headerBottom;
-    for (const {x, y, width, height, active, cellCount} of geometry.headers) {
+    const clipTop = Math.ceil(headerBottom * p.sy) / p.sy;
+    ctx.save?.();
+    ctx.beginPath?.();
+    ctx.rect?.(clip.left, clipTop, clip.right - clip.left, Math.max(0, clip.bottom - clipTop));
+    ctx.clip?.();
+    for (const {x, y, width, height, active, cellCount} of headers) {
       if (height <= 0 || x + width <= 0 || x >= p.width) continue;
       const top = Math.max(clipTop, y + height);
       if (active) {
@@ -503,13 +543,7 @@ function createPunchCard(view, fullUrl) {
       }
     }
     const {hoverCell, pinnedCell} = fsm.getState();
-    ctx.save?.();
-    if (!compact && clipTop > 0) {
-      ctx.beginPath?.();
-      ctx.rect?.(0, clipTop, p.width, Math.max(0, p.height - clipTop));
-      ctx.clip?.();
-    }
-    for (const {x, y, width, height, colIndex, rowIndex, key, active, outcome, summary} of geometry.cells) {
+    for (const {x, y, width, height, colIndex, rowIndex, key, active, outcome, summary} of cells) {
       if (summary) continue;
       const [glyph, color] = OUTCOMES[outcome];
       const {glow, wave, pulse} = fsm.getCellEffect(colIndex, rowIndex, key, active);
@@ -536,7 +570,9 @@ function createPunchCard(view, fullUrl) {
     ctx.restore?.();
   }
 
-  return {el, surface: well, fsm, update, updatePreview, invalidate, paint};
+  function resetReveal() { revealed = null; }
+
+  return {el, surface: well, fsm, update, updatePreview, invalidate, resetReveal, paint};
 }
 
 function workerDetail(worker) {
@@ -1227,12 +1263,13 @@ function modelFor(state) {
   const columns = new Map(batches.map(batch => [batch.cycle, {cycle: batch.cycle, counts: batch.counts, targets: []}]));
   const activeBatch = batchId(state.activeBatch);
   const live = isLive(state);
-  if (!live && activeBatch && !columns.has(activeBatch) && targets.some(target => target.batch === activeBatch)) {
-    columns.set(activeBatch, {cycle: activeBatch, targets: []});
+  const pending = new Set([...targets.map(target => target.batch), ...list(state.activeCycles)]);
+  const pendingOrder = [...pending].filter(Boolean).sort((a, b) => CYCLE_ORDER.compare(a, b) || a.localeCompare(b, 'en'));
+  for (const cycle of pendingOrder) {
+    if (!columns.has(cycle)) columns.set(cycle, {cycle, targets: []});
   }
   for (const target of targets) {
     if (!target.batch) continue;
-    if (!columns.has(target.batch)) columns.set(target.batch, {cycle: target.batch, targets: []});
     columns.get(target.batch).targets.push(target);
   }
   for (const batch of batches) {
@@ -1274,9 +1311,6 @@ function modelFor(state) {
         });
       }
     }
-  }
-  for (const cycle of list(state.activeCycles)) {
-    if (!columns.has(cycle)) columns.set(cycle, {cycle, targets: []});
   }
   const worker = workers.find(entry => entry.lane === state.selectedWorkerLane);
   const ordered = [...columns.values()];
@@ -1489,6 +1523,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
 
   function setPin(target) {
     pinnedRecord = target;
+    if (!target) card?.resetReveal();
     resolvePin();
     pointerPreview = null;
     dirty = previewDirty = true;
