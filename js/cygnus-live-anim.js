@@ -542,7 +542,7 @@ export function createAstrolabeFSM() {
       projected ??= projectTargets(projection());
       return projected.map(point => ({ ...point }));
     },
-    paint(ctx, width, height, { colors, targets: nextTargets = [], selected, hovered, frameLabel, transparent } = {}) {
+    paint(ctx, width, height, { colors, targets: nextTargets = [], workers: nextWorkers = [], selected, hovered, frameLabel, transparent } = {}) {
       if (!drawable(ctx, width, height)) {
         geometry = null;
         projected = null;
@@ -589,14 +589,36 @@ export function createAstrolabeFSM() {
         const excitation = sweepTravel > 0 && offset <= sweepTravel ? Math.exp(-offset * 3.7) : 0;
         const depthAlpha = point.visible ? 1 : 0.35;
         const color = targetColor(point.target, colors);
+        const dotRadius = point === lockPoint ? 4 : 2.8;
+        ctx.fillStyle = colors.well;
+        ctx.globalAlpha = depthAlpha * 0.85;
+        circle(ctx, point.x, point.y, dotRadius + 1.2, true);
         ctx.fillStyle = color;
         ctx.globalAlpha = depthAlpha;
-        circle(ctx, point.x, point.y, point === lockPoint ? 3.2 : 2.2, true);
+        circle(ctx, point.x, point.y, dotRadius, true);
         if (excitation > 0.06) {
           ctx.globalAlpha = excitation * depthAlpha;
           ctx.strokeStyle = color;
-          circle(ctx, point.x, point.y, 5 + (1 - excitation) * 4);
+          circle(ctx, point.x, point.y, 5.5 + (1 - excitation) * 4.5);
         }
+      }
+      const activeWorkers = (Array.isArray(nextWorkers) ? nextWorkers : [])
+        .filter(w => Number.isFinite(w?.ra_deg) && Number.isFinite(w?.dec_deg) && Math.abs(w.dec_deg) <= 90);
+      for (const worker of activeWorkers) {
+        const wp = project(worker.ra_deg * DEG, worker.dec_deg * DEG, worker);
+        const depthAlpha = wp.visible ? 1 : 0.38;
+        const pulse = staticMode ? 0.35 : wrap(time * 0.65 + (worker.lane || 0) * 0.31, 1);
+        ctx.strokeStyle = colors.cyan;
+        ctx.globalAlpha = (1 - pulse) * 0.78 * depthAlpha;
+        circle(ctx, wp.x, wp.y, 5 + pulse * 10);
+        ctx.fillStyle = colors.cyan;
+        ctx.globalAlpha = depthAlpha;
+        label(ctx, colors, '◆', wp.x, wp.y, 10, colors.cyan, 'center');
+        const wTag = worker.target ? `L${worker.lane ?? 0} ${worker.target}` : `L${worker.lane ?? 0}`;
+        const align = wp.x > width * 0.62 ? 'right' : 'left';
+        const tx = align === 'right' ? wp.x - 8 : wp.x + 8;
+        ctx.globalAlpha = 0.88 * depthAlpha;
+        label(ctx, colors, wTag, tx, wp.y - 8, 9, colors.cyan, align);
       }
       ctx.globalAlpha = 1;
       skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst);
@@ -1661,25 +1683,33 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
   const selected = selectedLane != null && selectedLane === worker.lane;
   const emphasis = selectedLane == null || selected ? 1 : 0.56;
   const lastStage = busStage(worker);
-  const conduitY = rect.y + rect.height * 0.49;
+  const regTop = registers[0]?.y ?? (rect.y + rect.height * 0.5);
+  const conduitY = regTop - rect.y > 11 ? regTop - 5 : rect.y + rect.height * 0.49;
 
-  ctx.globalAlpha = emphasis * 0.76;
+  ctx.globalAlpha = emphasis * (selected ? 0.85 : 0.38);
   laneBox(ctx, colors, rect, selected);
   for (const [stage, register] of registers.entries()) {
     const { x, y, width, height } = register;
     const active = stage <= lastStage;
+    const current = stage === lastStage;
     ctx.globalAlpha = emphasis * (active ? 0.34 : 0.45);
     ctx.fillStyle = active ? colors.mint : colors.grid;
     ctx.fillRect?.(x, y, width, height);
     if (!active) continue;
     ctx.globalAlpha = emphasis * 0.88;
+    ctx.fillStyle = colors.mint;
     ctx.fillRect?.(x, y, width * (stage < lastStage ? 1 : stageProgress), height);
+    if (current) {
+      ctx.globalAlpha = emphasis * 0.92;
+      ctx.fillStyle = colors.amber;
+      ctx.fillRect?.(x, y + height + 1, width, 1.5);
+    }
   }
 
   if (lastStage >= 0) {
     const start = registers[0].x;
     const end = registers[lastStage].x + registers[lastStage].width;
-    ctx.globalAlpha = emphasis * (selected ? 0.95 : 0.46);
+    ctx.globalAlpha = emphasis * (selected ? 0.92 : 0.52);
     ctx.lineWidth = selected ? 2 : 1;
     ctx.strokeStyle = colors.mint;
     line(ctx, start, conduitY, end, conduitY);

@@ -18,9 +18,41 @@ const OUTCOMES = {
   closed: ['×', 'closed'],
   incomplete: ['–', 'inc'],
 };
-const STAGES = [['fetch', 'FETCH'], ['screen', 'SCREEN'], ['null', 'NULL'], ['t2_vet', 'T2 VET'], ['deliver', 'DELIVER']];
+const STAGES = [
+  ['fetch', 'FETCH', 'Download TESS light curve & archive metadata'],
+  ['screen', 'SCREEN', 'Detrend flux & run periodic transit search'],
+  ['null', 'NULL', 'Run empirical null & injection-recovery tests'],
+  ['t2_vet', 'T2 VET', 'Audit centroid shift, odd/even depth & catalog match'],
+  ['deliver', 'DELIVER', 'Verify SHA-256 manifest & upload capsule to Drive'],
+];
+const STAGE_IDLE_DETAIL = {
+  fetch: 'Fetching archive light curves',
+  screen: 'Preparing transit search',
+  null: 'Running empirical null trials',
+  t2_vet: 'Vetting T2 candidate',
+  deliver: 'Packing & uploading verified capsule',
+  idle: 'Waiting for next batch target',
+};
 const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', 'ink', 'muted',
   't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
+
+function formatBatchHeader(cycle, index) {
+  const suffix = /-b(\d+)$/.exec(cycle || '');
+  const num = suffix ? Number(suffix[1]) : index + 1;
+  if (num >= 100) {
+    const colabNum = num - 100;
+    return {
+      text: `C${colabNum}`,
+      shard: 'colab',
+      aria: `Colab shard 1/2 batch ${colabNum} · ${cycle}`,
+    };
+  }
+  return {
+    text: String(num).padStart(2, '0'),
+    shard: 'cloud',
+    aria: `Batch ${num} · ${cycle}`,
+  };
+}
 
 function node(tag, attrs = {}, label) {
   const el = document.createElement(tag);
@@ -355,11 +387,11 @@ function createPunchCard(view, fullUrl) {
         return col;
       }, (col, entry, index) => {
         const [header, cells] = col.children;
-        const suffix = /-b(\d+)$/.exec(entry.cycle);
-        const num = suffix ? Number(suffix[1]) : index + 1;
-        header.textContent = String(num).padStart(2, '0');
+        const fmt = formatBatchHeader(entry.cycle, index);
+        header.textContent = fmt.text;
         header.title = entry.cycle;
-        header.setAttribute('aria-label', `Batch ${num} · ${entry.cycle}`);
+        header.dataset.shard = fmt.shard;
+        header.setAttribute('aria-label', fmt.aria);
         header.setAttribute('aria-pressed', String(entry.cycle === selectedBatch));
         header.dataset.current = String(entry.cycle === activeCycle);
         keyed(cells, entry.targets, cellKey, makeCell, updateCell);
@@ -397,9 +429,12 @@ function createPunchCard(view, fullUrl) {
       const r = el.getBoundingClientRect();
       return {x: r.left - left, y: r.top - top, width: r.width, height: r.height};
     };
-    const headers = compact ? [] : Array.from(grid.children, col => ({
-      ...local(col.firstElementChild), active: col.dataset.key === cycle,
+    const headers = compact ? [] : Array.from(grid.children, (col, colIndex) => ({
+      ...local(col.firstElementChild),
+      active: col.dataset.key === cycle,
+      cellCount: columns[colIndex]?.length ?? 0,
     }));
+    const headerBottom = headers.length ? Math.max(0, ...headers.map(h => h.y + h.height)) : 0;
     const cells = [];
     for (const [colIndex, column] of columns.entries()) {
       const header = headers[colIndex];
@@ -407,13 +442,13 @@ function createPunchCard(view, fullUrl) {
       for (const [rowIndex, cell] of column.entries()) {
         const rect = local(cell);
         if (rect.x + rect.width <= 0 || rect.x >= scroll.clientWidth ||
-            rect.y + rect.height <= 0 || rect.y >= scroll.clientHeight) continue;
+            rect.y + rect.height <= headerBottom || rect.y >= scroll.clientHeight) continue;
         const target = cellTargets.get(cell);
         cells.push({...rect, colIndex, rowIndex, key: cellKey(target), active: target.batch === cycle,
           outcome: cell.dataset.outcome});
       }
     }
-    return {headers, cells};
+    return {headers, headerBottom, cells};
   }
 
   function paint(colors) {
@@ -424,25 +459,38 @@ function createPunchCard(view, fullUrl) {
     geometry ??= measure(p);
     if (compact) fill(p, 0, 0, p.width, p.height, colors.well);
     else ctx.clearRect(0, 0, p.width, p.height);
-    for (const {x, y, width, height, active} of geometry.headers) {
+    const clipTop = compact ? 0 : geometry.headerBottom;
+    for (const {x, y, width, height, active, cellCount} of geometry.headers) {
       if (height <= 0 || x + width <= 0 || x >= p.width) continue;
-      const top = Math.max(0, y + height);
+      const top = Math.max(clipTop, y + height);
       if (active) {
-        ctx.globalAlpha = .07;
-        fill(p, x, top, width, p.height - top, colors.mint);
-        ctx.globalAlpha = 1;
-        fill(p, x, top, width, 1, colors.mint);
-      }
-      for (let row = top; row < p.height; row += height) {
-        fill(p, x + width - 1, row, 1, height, colors.grid);
-        fill(p, x, row + height - 1, width, 1, colors.grid);
+        const colHeight = cellCount > 0 ? Math.min(p.height - top, cellCount * height) : Math.min(p.height - top, height);
+        if (colHeight > 0) {
+          ctx.globalAlpha = .07;
+          fill(p, x, top, width, colHeight, colors.mint);
+          ctx.globalAlpha = 1;
+          fill(p, x, top, width, 1, colors.mint);
+        }
+        if (cellCount === 0 && top + height <= p.height) {
+          ctx.globalAlpha = .72;
+          text(p, '···', x + width / 2, top + height / 2, 11, colors.mint, colors.font, 'center');
+          ctx.globalAlpha = 1;
+        }
       }
     }
     const {hoverCell, pinnedCell} = fsm.getState();
+    ctx.save?.();
+    if (!compact && clipTop > 0) {
+      ctx.beginPath?.();
+      ctx.rect?.(0, clipTop, p.width, Math.max(0, p.height - clipTop));
+      ctx.clip?.();
+    }
     for (const {x, y, width, height, colIndex, rowIndex, key, active, outcome} of geometry.cells) {
       const [glyph, color] = OUTCOMES[outcome];
       const {glow, wave, pulse} = fsm.getCellEffect(colIndex, rowIndex, key, active);
       const ink = colors[color];
+      fill(p, x + width - 1, y, 1, height, colors.grid);
+      fill(p, x, y + height - 1, width, 1, colors.grid);
       ctx.globalAlpha = .10 + .5 * glow;
       fill(p, x + 2, y + 2, width - 4, height - 4, ink);
       ctx.globalAlpha = .45 + .55 * Math.max(wave, pulse);
@@ -460,9 +508,19 @@ function createPunchCard(view, fullUrl) {
         ctx.globalAlpha = 1;
       }
     }
+    ctx.restore?.();
   }
 
   return {el, surface: well, fsm, update, updatePreview, invalidate, paint};
+}
+
+function workerDetail(worker) {
+  const hasCoords = Number.isFinite(worker?.ra_deg) && Number.isFinite(worker?.dec_deg);
+  const coordText = hasCoords
+    ? `${worker.ra_deg.toFixed(1)}°, ${worker.dec_deg >= 0 ? '+' : ''}${worker.dec_deg.toFixed(1)}°`
+    : '';
+  if (worker?.target) return coordText ? `${worker.target} · ${coordText}` : worker.target;
+  return STAGE_IDLE_DETAIL[worker?.stage] || 'Active worker lane';
 }
 
 function createBus(view) {
@@ -470,14 +528,22 @@ function createBus(view) {
   const [el, head] = panel('Ductus Sidereus', 'ASCII Instrument Bus');
   const clear = button('Clear lane filter', () => view.navigate(() => view.engine.filterWorker(null)));
   head.append(clear);
+  const subtitle = node(
+    'p',
+    {class: 'cl-bus-sub'},
+    'Live pipeline workers · 5 vetting stages per target · click a lane to filter',
+  );
   const well = node('div', {class: 'cl-surface cl-bus'});
   const layer = canvas(true);
   const grid = node('div', {class: 'cl-bus-grid cl-bus-head', 'aria-hidden': 'true'});
   const lanes = node('div', {class: 'cl-bus-rows'});
   const empty = node('p', {class: 'cl-caption'}, 'NO ACTIVE WORKERS');
-  grid.append(node('span', {}, 'LANE'), ...STAGES.map(([, name]) => node('span', {}, name)));
+  grid.append(
+    node('span', {title: 'Active worker lane and current target'}, 'LANE / TARGET'),
+    ...STAGES.map(([, name, desc]) => node('span', {title: desc}, name)),
+  );
   well.append(layer, grid, lanes);
-  el.append(well, empty);
+  el.append(subtitle, well, empty);
   let geometry;
 
   function invalidate() { geometry = null; }
@@ -495,17 +561,25 @@ function createBus(view) {
       }, {class: 'cl-lane cl-bus-grid'});
       const title = node('span', {class: 'cl-lane-label'});
       title.append(node('strong'), node('span'));
-      row.append(title, ...STAGES.map(() => node('span', {class: 'cl-register', 'aria-hidden': 'true'})));
+      row.append(title, ...STAGES.map(([, name, desc]) => node('span', {
+        class: 'cl-register', 'aria-hidden': 'true', title: `${name}: ${desc}`,
+      })));
       return row;
     }, (row, worker) => {
       const stage = STAGES.findIndex(([id]) => id === worker.stage);
       const label = stage < 0 ? (worker.stage === 'idle' ? 'IDLE' : 'Stage unavailable') : STAGES[stage][1];
-      row.setAttribute('aria-label', `Lane ${worker.lane} · ${label}${worker.target ? ' · ' + worker.target : ''}`);
+      const stageDesc = stage >= 0 ? STAGES[stage][2] : '';
+      const detail = workerDetail(worker);
+      row.setAttribute('aria-label', `Lane ${worker.lane} · ${label} · ${detail}`);
+      row.title = stageDesc ? `${label}: ${stageDesc} — ${detail}` : detail;
       row.setAttribute('aria-pressed', String(selectedLane === worker.lane));
       const [title, ...registers] = row.children;
-      title.firstElementChild.textContent = `L${String(worker.lane).padStart(2, '0')} ${label}`;
-      title.lastElementChild.textContent = worker.target || '';
-      for (const [i, register] of registers.entries()) register.dataset.lit = String(i <= stage);
+      title.firstElementChild.textContent = `L${String(worker.lane).padStart(2, '0')} · ${label}`;
+      title.lastElementChild.textContent = detail;
+      for (const [i, register] of registers.entries()) {
+        register.dataset.lit = String(i <= stage);
+        register.dataset.current = String(i === stage);
+      }
     });
   }
 
@@ -606,7 +680,8 @@ function createAstrolabe(view) {
   function paint(colors, hovered) {
     const p = surface(plate);
     if (p) fsm.paint(p.ctx, p.width, p.height, {
-      colors, targets, selected: view.pinned, hovered, frameLabel: frameLabel(view.state), transparent: true,
+      colors, targets, workers: view.model.workers, selected: view.pinned, hovered,
+      frameLabel: frameLabel(view.state), transparent: true,
     });
   }
 
@@ -1071,15 +1146,25 @@ function modelFor(state) {
   }
   for (const batch of batches) {
     const col = columns.get(batch.cycle);
-    if (!col || col.targets.length || !batch.counts) continue;
+    if (!col || !batch.counts) continue;
     const suffix = /-b(\d+)$/.exec(batch.cycle);
     const shortBatch = suffix ? `b${suffix[1]}` : batch.cycle;
+    const namedByTier = new Map();
+    for (const target of col.targets) {
+      const key = outcome(target);
+      namedByTier.set(key, (namedByTier.get(key) || 0) + 1);
+    }
+    const batchTotal = SUMMARY_TIERS.reduce((sum, tier) => sum + Math.min(20, Number(batch.counts[tier]) || 0), 0);
     for (const tier of SUMMARY_TIERS) {
-      const count = Math.min(20, Number(batch.counts[tier]) || 0);
-      for (let i = 1; i <= count; i += 1) {
+      const remainingSlots = Math.max(0, batchTotal - col.targets.length);
+      if (!remainingSlots) break;
+      const total = Math.min(20, Number(batch.counts[tier]) || 0);
+      const already = namedByTier.get(tier) || 0;
+      const missing = Math.min(remainingSlots, Math.max(0, total - already));
+      for (let i = 1; i <= missing; i += 1) {
         col.targets.push({
-          slug: `${batch.cycle}-${tier.toLowerCase()}-${i}`,
-          name: `Batch ${shortBatch} · ${tier} #${i}`,
+          slug: `${batch.cycle}-${tier.toLowerCase()}-${already + i}`,
+          name: `Batch ${shortBatch} · ${tier} #${already + i}`,
           batch: batch.cycle,
           tier,
           disposition: tier === 'closed' ? 'closed' : tier === 'incomplete' ? 'incomplete' : null,
@@ -1092,11 +1177,13 @@ function modelFor(state) {
     }
   }
   const activeBatch = batchId(state.activeBatch);
-  if (isLive(state) && workers.length && activeBatch && activeBatch !== 'idle' && !columns.has(activeBatch)) {
+  const live = isLive(state);
+  if (live && workers.length && activeBatch && activeBatch !== 'idle' && !columns.has(activeBatch)) {
     columns.set(activeBatch, {cycle: activeBatch, targets: []});
   }
   const worker = workers.find(entry => entry.lane === state.selectedWorkerLane);
-  const visible = targets.filter(target => (!activeBatch || target.batch === activeBatch) &&
+  const filterBatch = live ? null : activeBatch;
+  const visible = targets.filter(target => (!filterBatch || target.batch === filterBatch) &&
     (state.selectedWorkerLane == null || workerTarget(worker, target)));
   return {workers, targets, columns: [...columns.values()], visible};
 }
