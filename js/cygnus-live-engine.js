@@ -385,7 +385,7 @@ export function createLiveEngine({
   const listeners = new Set();
   const liveRing = [];
   const liveCatalogs = new Map();
-  const seqByRun = new Map();
+  const runSeqByRun = new Map();
   const pending = [];
   let frames = [];
   let history = new Map();
@@ -407,8 +407,28 @@ export function createLiveEngine({
   function getState() {
     const recorded = usingHistory ? history.get(activeRun) : null;
     const current = frames[frameIndex];
+    const bufferPosition = frameIndex >= 0 ? frameIndex + 1 : 0;
+    const currentSeq = Number.isSafeInteger(current?.seq) ? current.seq : bufferPosition;
+    const totalFrames = Math.max(runSeqByRun.get(activeRun) ?? 0, currentSeq, frames.length);
+    const runStats = recorded ? {
+      frameSeq: bufferPosition,
+      totalFrames: frames.length,
+      bufferedFrames: frames.length,
+      verifiedTotal: recorded.batches.length,
+      sessionVerified: recorded.batches.length,
+      dropped: 0,
+    } : {
+      frameSeq: cursorMode === 'LIVE' ? totalFrames : currentSeq,
+      totalFrames,
+      bufferedFrames: frames.length,
+      verifiedTotal: Math.max(totalFrames, stats.accepted),
+      sessionVerified: stats.accepted,
+      dropped: stats.droppedInvalidSig + stats.droppedSchema + stats.droppedReplay +
+        stats.droppedOverflow + stats.droppedStale,
+    };
     const runs = new Map(Array.from(history, ([run, record]) => [run, { ...record.summary, history: true }]));
-    for (const frame of liveRing) {
+    const latestLiveByRun = new Map(liveRing.map(frame => [frame.run, frame]));
+    for (const frame of latestLiveByRun.values()) {
       const existing = runs.get(frame.run);
       runs.set(frame.run, existing ? { ...existing, live: true } : {
         run: frame.run,
@@ -439,10 +459,6 @@ export function createLiveEngine({
         historyTotals = sums;
         historyProcessed = ['T0', 'T1', 'T2', 'T3', 'closed'].reduce((sum, key) => sum + (sums[key] ?? 0), 0);
       }
-    }
-    const latestLiveByRun = new Map();
-    for (const frame of liveRing) {
-      latestLiveByRun.set(frame.run, frame);
     }
     const activeTimed = (completedBatches ?? current?.recent_batches ?? [])
       .filter((entry) => Number.isFinite(entry?.elapsed_s) && entry.elapsed_s > 0);
@@ -501,11 +517,15 @@ export function createLiveEngine({
       a.cycle.localeCompare(b.cycle, 'en') || a.run.localeCompare(b.run, 'en'));
     let cumulativeTargets = 0;
     let cumulativeFindings = 0;
+    const targetsByRun = new Map();
     for (const point of historySeries) {
       cumulativeTargets += point.targets;
       cumulativeFindings += point.findings;
+      const runTargets = (targetsByRun.get(point.run) ?? 0) + point.targets;
+      targetsByRun.set(point.run, runTargets);
       point.cumulativeTargets = cumulativeTargets;
       point.cumulativeFindings = cumulativeFindings;
+      point.runCumulativeTargets = runTargets;
     }
     const project = { findings: 0, targets: 0, batches: 0, runs: runs.size };
     for (const [run, summary] of runs) {
@@ -550,7 +570,7 @@ export function createLiveEngine({
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,
       session: current?.session ?? null,
-      expectedIntervalS, lastVerifiedUtc, stats, rollups, runs: [...runs.values()], historyLoaded,
+      expectedIntervalS, lastVerifiedUtc, stats, runStats, rollups, runs: [...runs.values()], historyLoaded,
     });
   }
 
@@ -774,11 +794,11 @@ export function createLiveEngine({
   }
 
   function accept(body, ntfyId, direct) {
-    if (body.seq <= (seqByRun.get(body.run) ?? 0)) {
+    if (body.seq <= (runSeqByRun.get(body.run) ?? 0)) {
       stats.droppedReplay += 1;
       return;
     }
-    seqByRun.set(body.run, body.seq);
+    runSeqByRun.set(body.run, body.seq);
     if (ntfyId) lastAcceptedNtfyId = ntfyId;
     if (direct) lastAcceptedDirectId = `${body.run}:${body.seq}`;
     expectedIntervalS = body.expected_interval_s;

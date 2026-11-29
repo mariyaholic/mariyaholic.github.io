@@ -38,6 +38,7 @@ const STAGE_IDLE_DETAIL = {
 const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', 'ink', 'muted',
   't0', 't1', 't2', 't3', 'closed', 'inc', 'font'];
 const CYCLE_ORDER = new Intl.Collator('en', {numeric: true});
+const COUNT_FORMAT = new Intl.NumberFormat('en');
 
 function formatBatchHeader(cycle, index) {
   const suffix = /-b(\d+)$/.exec(cycle || '');
@@ -196,8 +197,9 @@ function safeUrl(value, base) {
 }
 
 function frameLabel(state) {
-  const frame = state.frameCount ? Math.max(0, state.frameIndex + 1) : 0;
-  return `F${String(frame).padStart(3, '0')}/${String(state.frameCount || 0).padStart(3, '0')}`;
+  const frame = state.runStats?.frameSeq ?? (state.frameCount ? Math.max(0, state.frameIndex + 1) : 0);
+  const total = state.runStats?.totalFrames ?? state.frameCount ?? 0;
+  return `FRAME ${COUNT_FORMAT.format(frame)} / ${COUNT_FORMAT.format(total)}`;
 }
 
 function workerTarget(worker, target) {
@@ -1135,11 +1137,13 @@ function updateHealth(badge, state) {
   badge.title = state.lastVerifiedUtc ? `Last verified ${state.lastVerifiedUtc}` : '';
 }
 
-function verificationCounts({stats}) {
-  const dropped = Object.entries(stats || {}).reduce((total, [key, count]) =>
-    key.startsWith('dropped') && Number.isInteger(count) ? total + count : total, 0);
-  const verified = stats?.accepted ?? 0;
-  return {verified, dropped, text: `${verified} verified · ${dropped} dropped`};
+function verificationCounts({runStats, stats, usingHistory}) {
+  const verified = runStats?.verifiedTotal ?? stats?.accepted ?? 0;
+  const dropped = runStats?.dropped ?? stats?.dropped ?? 0;
+  const session = COUNT_FORMAT.format(runStats?.sessionVerified ?? stats?.accepted ?? 0);
+  const label = `${COUNT_FORMAT.format(verified)} verified across run`;
+  const context = usingHistory ? `${session} archived batches` : `${session} this session`;
+  return {verified, dropped, text: `${label} · ${context} · ${COUNT_FORMAT.format(dropped)} dropped`};
 }
 
 function countersFor(state) {
@@ -1160,18 +1164,21 @@ function countersFor(state) {
 }
 
 const DAY_MS = 86_400_000;
+const HISTORY_VALUE_FORMAT = new Intl.NumberFormat('en', {maximumSignificantDigits: 21});
+const HISTORY_TICK_FORMAT = new Intl.NumberFormat('en', {maximumFractionDigits: 2});
+const HISTORY_PERCENT_FORMAT = new Intl.NumberFormat('en', {style: 'percent', maximumFractionDigits: 1});
 const HISTORY_METRICS = {
-  PROCESSED: 'Cumulative targets in completed batches',
+  PROCESSED: 'Cumulative targets in the selected run’s batch history',
   'FINDINGS/HR': 'Findings per hour by batch',
   '24H': 'Findings in the 24 hours ending at each batch',
   '7D': 'Findings in the seven days ending at each batch',
-  PROJECT: 'Cumulative findings in completed batches',
+  PROJECT: 'Cumulative findings across all runs',
 };
 
 function historyValues(series, metric) {
   const windowMs = {'24H': DAY_MS, '7D': 7 * DAY_MS}[metric];
   if (!windowMs) {
-    const field = {PROCESSED: 'cumulativeTargets', 'FINDINGS/HR': 'ratePerHr', PROJECT: 'cumulativeFindings'}[metric];
+    const field = {PROCESSED: 'runCumulativeTargets', 'FINDINGS/HR': 'ratePerHr', PROJECT: 'cumulativeFindings'}[metric];
     return series.map(row => row[field]);
   }
   let start = 0;
@@ -1184,20 +1191,40 @@ function historyValues(series, metric) {
   });
 }
 
-function historyPlot() {
-  const svgNode = tag => document.createElementNS?.('http://www.w3.org/2000/svg', tag) ?? node(tag);
-  const el = svgNode('svg');
-  el.setAttribute('viewBox', '0 0 100 100');
-  el.setAttribute('preserveAspectRatio', 'none');
-  el.setAttribute('aria-hidden', 'true');
-  const line = svgNode('path');
-  line.setAttribute('vector-effect', 'non-scaling-stroke');
+function historyProgress(targets, goal) {
+  const count = COUNT_FORMAT.format(targets);
+  return goal > 0
+    ? `${count} / ${COUNT_FORMAT.format(goal)} · ${HISTORY_PERCENT_FORMAT.format(targets / goal)}`
+    : `${count} tgt`;
+}
+
+function historyPlot(guides = false) {
+  const svgNode = (tag, attrs) => {
+    if (!document.createElementNS) return node(tag, attrs);
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const el = svgNode('svg', {viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true'});
+  const stroke = {'vector-effect': 'non-scaling-stroke'};
+  const line = svgNode('path', stroke);
+  let goalLine, crosshair, ring;
+  if (guides) {
+    for (const y of [0, 50, 100]) {
+      el.append(svgNode('line', {class: 'cl-history-gridline', x1: 0, x2: 100, y1: y, y2: y, ...stroke}));
+    }
+    goalLine = svgNode('line', {class: 'cl-history-goal-line', x1: 0, x2: 100, visibility: 'hidden', ...stroke});
+    crosshair = svgNode('line', {class: 'cl-history-crosshair', y1: 0, y2: 100, visibility: 'hidden', ...stroke});
+    ring = svgNode('circle', {class: 'cl-history-active-ring', visibility: 'hidden', ...stroke});
+    el.append(goalLine);
+  }
   el.append(line);
+  if (guides) el.append(crosshair, ring);
   return {
-    el,
-    draw(rows, values) {
+    el, goalLine, crosshair, ring,
+    draw(rows, values, goal = 0) {
       const span = rows.at(-1)?.finishedMs - rows[0]?.finishedMs;
-      const max = values.reduce((top, value) => Number.isFinite(value) ? Math.max(top, value) : top, 1);
+      const max = values.reduce((top, value) => Number.isFinite(value) ? Math.max(top, value) : top, Math.max(1, goal));
       const points = [];
       let path = '';
       let connected = false;
@@ -1209,12 +1236,12 @@ function historyPlot() {
         }
         const x = span > 0 ? (row.finishedMs - rows[0].finishedMs) / span * 100 : 50;
         const y = 100 - value / max * 100;
-        points.push({key: `${row.run}/${row.cycle}`, row, value, x, y});
+        points.push({key: `${row.run}/${row.cycle}`, row, value, x, y, tag: row.tag});
         path += connected ? ` L${x} ${y}` : ` M${x} ${y} h0`;
         connected = true;
       }
       line.setAttribute('d', path.trim());
-      return points;
+      return {points, max};
     },
   };
 }
@@ -1224,7 +1251,8 @@ function createHistory(view) {
   const bar = button('', () => open('PROCESSED', bar), {
     class: 'cl-history-bar', 'aria-label': 'Open processed batch history', 'aria-expanded': 'false',
   });
-  bar.append(node('span', {}, 'Batch history'), strip.el);
+  const preview = node('span', {class: 'cl-history-preview-summary', 'aria-hidden': 'true', hidden: ''});
+  bar.append(node('span', {}, 'Batch history'), strip.el, preview);
   const zoom = node('section', {class: 'cl-history-zoom', 'aria-label': 'Batch history', hidden: ''});
   const close = button('×', dismiss, {'aria-label': 'Close batch history'});
   const heading = node('div', {class: 'cl-history-heading'});
@@ -1232,19 +1260,35 @@ function createHistory(view) {
   const metrics = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History metric'});
   const ranges = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History range'});
   const description = node('p', {class: 'cl-caption'});
-  const plot = historyPlot();
+  const summary = node('p', {class: 'cl-history-summary'});
+  const stage = node('div', {class: 'cl-history-stage'});
+  const plot = historyPlot(true);
   const chart = node('div', {class: 'cl-history-chart'});
   const markers = node('div', {class: 'cl-history-markers', role: 'group', 'aria-label': 'Completed batches'});
-  chart.append(plot.el, markers);
-  const axis = node('div', {class: 'cl-history-axis'});
-  const startTime = node('time');
-  const endTime = node('time');
-  axis.append(startTime, endTime);
+  const goalLabel = node('span', {class: 'cl-history-goal-label', 'aria-hidden': 'true'});
+  const tooltip = node('div', {class: 'cl-history-tooltip', 'aria-hidden': 'true', hidden: ''});
+  const tooltipTime = node('time');
+  const tooltipTag = node('strong');
+  const tooltipValue = node('span');
+  const tooltipProgress = node('span');
+  tooltip.append(tooltipTag, tooltipTime, tooltipValue, tooltipProgress);
+  chart.append(plot.el, markers, goalLabel, tooltip);
+  const xAxis = node('div', {class: 'cl-history-axis cl-history-x-ticks', 'aria-hidden': 'true'});
+  const yAxis = node('div', {class: 'cl-history-y-ticks', 'aria-hidden': 'true'});
+  const yTicks = [1, .5, 0].map(() => node('span', {class: 'cl-history-axis-y'}));
+  yAxis.append(...yTicks);
+  stage.append(yAxis, chart, xAxis);
   const detail = node('p', {class: 'cl-history-detail', 'aria-live': 'polite'});
   let series = [];
+  let activeSeries = [];
+  let goals = new Map();
+  let goal = 0;
+  let latestProgress = '';
   let metric = 'PROCESSED';
   let range = 'ALL';
   let selected;
+  let hovered;
+  let focused;
   let trigger;
   let points = [];
   let zoomWindows = [];
@@ -1275,7 +1319,16 @@ function createHistory(view) {
     if (zoomOut.disabled) zoomIn.focus();
   }, {'aria-label': 'Zoom out of batch history'});
   ranges.append(zoomIn, zoomOut);
-  zoom.append(heading, metrics, ranges, description, chart, axis, detail);
+  zoom.append(heading, metrics, ranges, description, summary, stage, detail);
+  plot.el.addEventListener('pointermove', event => {
+    const {left, width} = plot.el.getBoundingClientRect();
+    if (!width || !points.length) return;
+    const x = (event.clientX - left) / width * 100;
+    const nearest = points.reduce((best, point) => Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best);
+    if (hovered !== nearest.key) highlight(nearest.key);
+  });
+  plot.el.addEventListener('pointerleave', () => highlight());
+  chart.addEventListener('pointerleave', () => highlight());
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !zoom.hidden && zoom.contains(document.activeElement)) {
       event.preventDefault();
@@ -1295,25 +1348,66 @@ function createHistory(view) {
 
   function dismiss() {
     zoom.hidden = true;
+    focused = null;
+    highlight();
     trigger?.setAttribute('aria-expanded', 'false');
     trigger?.focus();
     trigger = null;
   }
 
+  function pointLabels({row, tag, value}) {
+    const time = row.finishedUtc.replace('T', ' ').replace(/Z$/, ' UTC');
+    const unit = metric === 'PROCESSED' ? 'tgt' : metric === 'FINDINGS/HR' ? 'findings/hr' : 'findings';
+    const measurement = `${metric} · ${HISTORY_VALUE_FORMAT.format(value)} ${unit}`;
+    const progress = historyProgress(row.runCumulativeTargets, goals.get(row.run));
+    const delta = `+${COUNT_FORMAT.format(row.targets)} tgt · +${COUNT_FORMAT.format(row.findings)} findings`;
+    return {tag: `[${tag.text}]`, time, measurement, progress: `${progress} · ${delta}`};
+  }
+
+  function highlight(key) {
+    hovered = key;
+    const point = points.find(entry => entry.key === (hovered ?? focused));
+    tooltip.hidden = !point;
+    for (const element of [plot.crosshair, plot.ring]) {
+      element.setAttribute('visibility', point ? 'visible' : 'hidden');
+    }
+    if (!point) return;
+    const {x, y} = point;
+    plot.crosshair.setAttribute('x1', x);
+    plot.crosshair.setAttribute('x2', x);
+    plot.ring.setAttribute('cx', x);
+    plot.ring.setAttribute('cy', y);
+    const {width, height} = plot.el.getBoundingClientRect();
+    plot.ring.setAttribute('r', height ? 800 / height : 5);
+    plot.ring.style.setProperty('--cl-history-ring-scale', width && height ? height / width : 1);
+    const labels = pointLabels(point);
+    tooltipTag.textContent = labels.tag;
+    tooltipTime.dateTime = point.row.finishedUtc;
+    tooltipTime.textContent = labels.time;
+    tooltipValue.textContent = labels.measurement;
+    tooltipProgress.textContent = labels.progress;
+    tooltip.style.setProperty('--cl-history-x', `${x}%`);
+    tooltip.style.setProperty('--cl-history-y', `${y}%`);
+    tooltip.dataset.side = y < 50 ? 'below' : 'above';
+  }
+
   function render() {
-    const values = historyValues(series, metric);
+    const rows = metric === 'PROCESSED' ? activeSeries : series;
+    const values = historyValues(rows, metric);
     const visible = [];
     const shown = [];
-    const through = Math.max(Date.now(), series.at(-1)?.finishedMs ?? 0);
+    const through = Math.max(Date.now(), rows.at(-1)?.finishedMs ?? 0);
     const since = through - ({'24H': DAY_MS, '7D': 7 * DAY_MS}[range] ?? Infinity);
     const [min, max] = zoomWindows.at(-1) ?? [-Infinity, Infinity];
-    for (const [index, row] of series.entries()) {
+    for (const [index, row] of rows.entries()) {
       const time = row.finishedMs;
-      if (time < since || time < min || time > max || (range === 'LAST 10' && index < series.length - 10)) continue;
+      if (time < since || time < min || time > max || (range === 'LAST 10' && index < rows.length - 10)) continue;
       visible.push(row);
       shown.push(values[index]);
     }
-    points = plot.draw(visible, shown);
+    const showGoal = goal > 0 && (metric === 'PROCESSED' || metric === 'PROJECT');
+    const plotted = plot.draw(visible, shown, showGoal ? goal : 0);
+    points = plotted.points;
     const point = points.find(entry => entry.key === selected) ?? points.at(-1);
     selected = point?.key;
     for (const [key, tab] of metricButtons) tab.setAttribute('aria-pressed', String(key === metric));
@@ -1321,22 +1415,63 @@ function createHistory(view) {
     zoomIn.disabled = points.length < 2 || points.at(-1).row.finishedMs === points[0].row.finishedMs;
     zoomOut.disabled = !zoomWindows.length;
     description.textContent = HISTORY_METRICS[metric];
-    chart.hidden = axis.hidden = !point;
-    for (const [label, row] of [[startTime, visible[0]], [endTime, visible.at(-1)]]) {
-      label.textContent = label.dateTime = row?.finishedUtc ?? '';
+    chart.hidden = stage.hidden = !point;
+    summary.hidden = goalLabel.hidden = !showGoal;
+    summary.textContent = showGoal ? `RUN TARGET PROGRESS · ${latestProgress}` : '';
+    plot.goalLine.setAttribute('visibility', showGoal ? 'visible' : 'hidden');
+    if (showGoal) {
+      const y = 100 - goal / plotted.max * 100;
+      plot.goalLine.setAttribute('y1', y);
+      plot.goalLine.setAttribute('y2', y);
+      goalLabel.style.top = `${y}%`;
+      goalLabel.textContent = `GOAL · ${COUNT_FORMAT.format(goal)} tgt`;
     }
-    const focused = document.activeElement;
-    keyed(markers, points, entry => entry.key, entry => button('', () => {
-      selected = entry.key;
-      render();
-    }, {class: 'cl-history-point'}), (control, {key, row, x, y}) => {
+    yTicks.forEach((label, index) => { label.textContent = HISTORY_TICK_FORMAT.format(plotted.max * (1 - index / 2)); });
+    const landmarks = points.length ? [points[0]] : [];
+    if (points.length > 2) landmarks.push(points[Math.floor((points.length - 1) / 2)]);
+    if (points.length > 1) landmarks.push(points.at(-1));
+    keyed(xAxis, landmarks, entry => entry.key, () => node('time', {class: 'cl-history-axis-x'}),
+      (label, {row, tag}, index) => {
+        label.dataset.position = index === 0 ? 'start' : index === landmarks.length - 1 ? 'end' : 'middle';
+        label.dateTime = row.finishedUtc;
+        label.textContent = `[${tag.text}] ${row.finishedUtc.slice(5, 16).replace('T', ' ')} UTC`;
+      });
+    const milestoneKeys = new Set(landmarks.map(({key}) => key));
+    const peak = points.reduce((best, entry) => !best || entry.value >= best.value ? entry : best, null);
+    const focusedControl = document.activeElement;
+    keyed(markers, points, entry => entry.key, ({key}) => {
+      const control = button('', () => {
+        selected = key;
+        render();
+      }, {class: 'cl-history-point'});
+      control.addEventListener('pointerenter', () => highlight(key));
+      control.addEventListener('pointerleave', () => highlight());
+      control.addEventListener('focus', () => {
+        focused = key;
+        highlight();
+      });
+      control.addEventListener('blur', () => {
+        focused = null;
+        highlight(hovered);
+      });
+      return control;
+    }, (control, entry) => {
+      const {key, row, tag, x, y} = entry;
       control.style.left = `${x}%`;
       control.style.top = `${y}%`;
-      control.setAttribute('aria-label', `${row.cycle} · ${row.finishedUtc}`);
+      control.dataset.shard = tag.shard;
+      control.dataset.milestone = String(milestoneKeys.has(key));
+      control.dataset.peak = String(key === peak?.key);
+      const labels = pointLabels(entry);
+      control.setAttribute('aria-label',
+        `${labels.tag} ${row.cycle} · ${labels.time} · ${labels.measurement} · ${labels.progress}`);
       control.setAttribute('aria-pressed', String(key === selected));
-      control.title = `${row.cycle} · ${row.finishedUtc}`;
     });
-    if (focused?.matches('.cl-history-point') && !focused.isConnected) close.focus();
+    if (focusedControl?.matches('.cl-history-point') && !focusedControl.isConnected) {
+      focused = null;
+      close.focus();
+    }
+    highlight(points.some(entry => entry.key === hovered) ? hovered : null);
     let message = metric === 'FINDINGS/HR' && visible.length
       ? 'No batch rates available in this range.' : 'No completed batches in this range.';
     if (point) {
@@ -1349,10 +1484,28 @@ function createHistory(view) {
     if (detail.textContent !== message) detail.textContent = message;
   }
 
-  function update(next) {
-    if (series === next) return;
-    series = next ?? [];
-    strip.draw(series, historyValues(series, 'PROCESSED'));
+  function update(state) {
+    const batchIndexes = new Map();
+    series = (state.rollups?.historySeries ?? []).map(row => {
+      const index = batchIndexes.get(row.run) ?? 0;
+      batchIndexes.set(row.run, index + 1);
+      return {...row, tag: formatBatchHeader(row.cycle, index)};
+    });
+    activeSeries = series.filter(row => row.run === state.activeRun);
+    const runs = list(state.runs);
+    const active = runs.find(run => run.run === state.activeRun);
+    goals = new Map(runs.map(run => [run.run, run.total_targets]));
+    goal = Number.isFinite(state.goal) && state.goal > 0 ? state.goal : 0;
+    goals.set(state.activeRun, goal);
+    const live = !state.usingHistory && active?.live && !active.history;
+    const targets = Math.max(activeSeries.at(-1)?.runCumulativeTargets ?? 0, (live && active.recorded_targets) || 0);
+    const batches = Math.max(activeSeries.length, (live && active.n_batches) || 0);
+    latestProgress = historyProgress(targets, goal);
+    strip.draw(activeSeries, historyValues(activeSeries, 'PROCESSED'));
+    preview.hidden = !goal && !batches;
+    preview.textContent = `${latestProgress} · ${COUNT_FORMAT.format(batches)} ${batches === 1 ? 'batch' : 'batches'}`;
+    bar.setAttribute('aria-label', preview.hidden ? 'Open processed batch history' :
+      `Open processed batch history · ${preview.textContent}`);
     if (!zoom.hidden) render();
   }
 
@@ -1405,8 +1558,9 @@ function createCounters(view) {
     const counts = verificationCounts(state);
     signatureCounts.setTargets({processed: counts.verified, closed: counts.dropped});
     verification.textContent = counts.text;
+    values[5].title = counts.text;
     const r = state.rollups;
-    history.update(r?.historySeries);
+    history.update(state);
     if (r) {
       const rateText = r.rateFindingsPerHr == null ? '—' : `${rateFmt.format(r.rateFindingsPerHr)}/hr`;
       cadenceItems[0].valEl.textContent = rateText;
@@ -1423,9 +1577,9 @@ function createCounters(view) {
   }
 
   function updateVerification(state) {
-    const {verified, dropped} = verificationCounts(state);
+    const {dropped} = verificationCounts(state);
     fsm.setMetrics({lastVerifiedUtc: state.lastVerifiedUtc, expectedIntervalS: state.expectedIntervalS,
-      verified, dropped, nowMs: Date.now()});
+      verified: state.stats.accepted, dropped, nowMs: Date.now()});
     fsm.setHealth(state.connState);
   }
 
@@ -1477,7 +1631,7 @@ function createSummary(view, fullUrl) {
     environment.hidden = !context.some(Boolean);
     environment.textContent = context.filter(Boolean).join(' · ');
     updateHealth(badge, state);
-    counters.textContent = verificationCounts(state).text;
+    counters.title = counters.textContent = verificationCounts(state).text;
   }
   return {el, update};
 }
