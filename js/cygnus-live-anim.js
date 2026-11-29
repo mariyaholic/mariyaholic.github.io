@@ -1100,6 +1100,53 @@ const LIGHT = [-0.56, -0.49, 0.67];
 const lightLength = Math.hypot(...LIGHT);
 const [lightX, lightY, lightZ] = LIGHT.map(value => value / lightLength);
 
+const hostOnly = (state, status) => Object.freeze({
+  state, status, showCompanion: false, showOrbit: false, opacity: 0, orbitOpacity: 0,
+  label: `${status} · no companion modeled`,
+});
+const modeledCompanion = grade => Object.freeze({
+  showCompanion: true, showOrbit: true, outlineOnly: false, dashedOrbit: false, ...grade,
+});
+const CLOSED_COMPANION = hostOnly('rejected', 'Closed');
+const INCOMPLETE_COMPANION = hostOnly('rejected', 'Incomplete');
+const NULL_COMPANION = hostOnly('null', 'T0 null');
+const UNGRADED_COMPANION = hostOnly('none', 'Evidence unavailable');
+const COMPANION_GRADES = {
+  T1: modeledCompanion({ state: 'potential', opacity: 0.36, orbitOpacity: 0.20, outlineOnly: true,
+    dashedOrbit: true, label: 'Potential companion' }),
+  T2: modeledCompanion({ state: 'indicative', opacity: 0.68, orbitOpacity: 0.36,
+    dashedOrbit: true, label: 'Indicative companion' }),
+  T3: modeledCompanion({ state: 'strong', opacity: 0.88, orbitOpacity: 0.55, label: 'Strong candidate (T3)' }),
+  T4: modeledCompanion({ state: 'certain', opacity: 1, orbitOpacity: 0.70, label: 'Certain companion' }),
+};
+
+export function companionCertaintyFor(target) {
+  const tier = String(target?.tier ?? '').trim().toUpperCase();
+  const disposition = String(target?.disposition ?? '').trim();
+  if (tier === 'CLOSED' || /^(?:closed|reject|false|fp)/i.test(disposition)) return CLOSED_COMPANION;
+  if (tier === 'INCOMPLETE' || /^incomplete/i.test(disposition)) return INCOMPLETE_COMPANION;
+  if (tier === 'T0' || /^(?:null|no[ _-]detection)\b/i.test(disposition)) return NULL_COMPANION;
+  if (/^(?:confirm|establish|verified|cp)/i.test(disposition)) return COMPANION_GRADES.T4;
+  return Object.hasOwn(COMPANION_GRADES, tier) ? COMPANION_GRADES[tier] : UNGRADED_COMPANION;
+}
+
+export function paintModeledCompanion(ctx, x, y, radius, certainty, { fill, rim, lightAngle }) {
+  ctx.save?.();
+  ctx.globalAlpha *= certainty.outlineOnly ? 0.42 : certainty.opacity;
+  if (!certainty.outlineOnly) {
+    ctx.fillStyle = fill;
+    circle(ctx, x, y, radius, true);
+  }
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = certainty.outlineOnly ? 1.25 : 1;
+  ctx.setLineDash?.(certainty.dashedOrbit ? [2, 2] : []);
+  ctx.beginPath?.();
+  const [start, end] = certainty.dashedOrbit ? [0, TAU] : [lightAngle - 0.82, lightAngle + 0.82];
+  ctx.arc?.(x, y, radius, start, end);
+  ctx.stroke?.();
+  ctx.restore?.();
+}
+
 const STAR_MODELS = [
   { spectralClass: 'A/F', coreColor: '#d8ebff', midColor: '#a7cfff', limbColor: '#7eb8ff', coronaColor: '#7eb8ff',
     radius: [1.08, 1.16], limb: [0.55, 0.68], corona: 0.87, grain: 0.13, spotCount: [0, 0] },
@@ -1356,8 +1403,9 @@ const PHASE_LABEL = {
 };
 
 function transitGeometry(target) {
+  const certainty = companionCertaintyFor(target);
   const ppm = target?.depth_ppm;
-  const measured = Number.isFinite(ppm) && ppm > 0;
+  const measured = certainty.showCompanion && Number.isFinite(ppm) && ppm > 0;
   const depth = measured ? unit(ppm / 1e6) : 0;
   const ratio = measured ? clamp(Math.sqrt(depth), 0.04, 0.55) : 0.12;
   const outer = Math.sqrt((1 + ratio) ** 2 - TRANSIT_IMPACT ** 2);
@@ -1365,11 +1413,11 @@ function transitGeometry(target) {
   const extent = outer + 0.62;
   const ingress = (1 - outer / extent) / 2;
   const mid = (1 - inner / extent) / 2;
-  return { ppm, measured, depth, ratio, extent, ingress, mid };
+  return { certainty, ppm, measured, depth, ratio, extent, ingress, mid };
 }
 
-function transitState(phase, { ingress, mid }) {
-  if (phase < ingress || phase >= 1 - ingress) return 'TRANSIT_OUT';
+function transitState(phase, { certainty, ingress, mid }) {
+  if (!certainty.showCompanion || phase < ingress || phase >= 1 - ingress) return 'TRANSIT_OUT';
   if (phase < mid) return 'TRANSIT_INGRESS';
   if (phase <= 1 - mid) return 'TRANSIT_MID';
   return 'TRANSIT_EGRESS';
@@ -1406,6 +1454,13 @@ function paintLightCurve(ctx, width, height, top, colors, geometry, phase, raste
   const right = width - 10;
   const baseline = top + Math.min(28, (height - top) * 0.43);
   const floor = height - 8;
+  if (!geometry.certainty.showCompanion) {
+    ctx.strokeStyle = colors.muted;
+    line(ctx, left, baseline, right, baseline);
+    label(ctx, colors, 'FLAT BASELINE', 8, top + 9, 9, colors.muted);
+    if (left > 10) label(ctx, colors, '1.000', 7, baseline, 9, colors.muted);
+    return;
+  }
   const fullScale = Math.max(0.0015, geometry.depth * 1.25 + 0.001);
   const fluxY = value => baseline + (floor - baseline) * unit((1 - value) / fullScale);
   const phaseX = value => mix(left, right, value);
@@ -1509,47 +1564,43 @@ function paintTransitStar(ctx, width, height, colors, mode, { geometry, star, ph
   }
   paintStellarCorona(ctx, cx, cy, radius, star);
   if (mode !== 'ascii') paintShader(ctx, colors, cx, cy, radius, 1, stellarSurface, mode, stellarInks);
-  const orbitY = cy + radius * TRANSIT_IMPACT;
-  const orbitX = cx + radius * (phase * 2 - 1) * geometry.extent;
-  const chord = Math.min(radius * geometry.extent, width / 2 - 3);
-  ctx.strokeStyle = colors.muted;
-  ctx.setLineDash?.([3, 5]);
-  line(ctx, cx - chord, orbitY, cx + chord, orbitY);
-  ctx.setLineDash?.([]);
-  if (geometry.measured) {
-    ctx.fillStyle = colors.bg;
-    circle(ctx, orbitX, orbitY, radius * geometry.ratio, true);
-  } else if (width >= 140) {
-    label(ctx, colors, 'ILLUSTRATIVE CHORD', cx, upper - 8, 9, colors.muted, 'center');
-  }
   if (mode !== 'stipple') {
     const reach = radius * 1.08;
-    const planetRadius = radius * geometry.ratio;
-    const rimWidth = Math.min(2.8, Math.max(1.45, planetRadius * 0.18));
     const alpha = ctx.globalAlpha;
     raster.reset(0, cy - reach, width, reach * 2);
     raster.sample((x, y) => {
-      const sx = (x - cx) / radius;
-      const sy = (y - cy) / radius;
-      const light = stellarSurface(sx, sy);
+      const light = stellarSurface((x - cx) / radius, (y - cy) / radius);
       if (light > 0) raster.write(x, y, 1, light, stellarTint(light));
-      if (geometry.measured) {
-        const planetX = x - orbitX;
-        const planetY = y - orbitY;
-        const distance = Math.hypot(planetX, planetY);
-        if (distance < planetRadius) raster.write(x, y, 3, 0, 0);
-        else if (distance < planetRadius + rimWidth) {
-          const lit = unit(0.5 - (planetX + planetY) / (distance * 3));
-          raster.write(x, y, 2, (1 - (distance - planetRadius) / rimWidth) * (0.25 + lit * 0.5), STAR_TINT_COUNT);
-        }
-      }
     });
     ctx.globalAlpha = alpha * (mode === 'hybrid' ? 0.62 : 1);
-    raster.paint(ctx, colors, [...stellarInks, colors.cyan], { blocks: true });
+    raster.paint(ctx, colors, stellarInks, { blocks: true });
     ctx.globalAlpha = alpha;
   }
+  if (geometry) {
+    const { certainty, extent, measured, ratio } = geometry;
+    const orbitY = cy + radius * TRANSIT_IMPACT;
+    const search = certainty.state === 'null';
+    if (certainty.showOrbit || search) {
+      const chord = Math.min(radius * extent, width / 2 - 3);
+      const alpha = ctx.globalAlpha;
+      ctx.globalAlpha *= search ? 0.18 : certainty.orbitOpacity;
+      ctx.strokeStyle = colors.muted;
+      ctx.setLineDash?.(search || certainty.dashedOrbit || !measured ? [3, 5] : []);
+      line(ctx, cx - chord, orbitY, cx + chord, orbitY);
+      ctx.setLineDash?.([]);
+      ctx.globalAlpha = alpha;
+      if (!measured && width >= 140) {
+        label(ctx, colors, search ? 'SEARCH CHORD' : 'ILLUSTRATIVE CHORD', cx, upper - 8, 9, colors.muted, 'center');
+      }
+    }
+    if (measured) {
+      const orbitX = cx + radius * (phase * 2 - 1) * extent;
+      paintModeledCompanion(ctx, orbitX, orbitY, radius * ratio, certainty,
+        { fill: colors.bg, rim: colors.cyan, lightAngle: -Math.PI * 0.75 });
+    }
+  }
   ctx.restore?.();
-  paintLightCurve(ctx, width, height, upper, colors, geometry, phase, raster, mode);
+  if (geometry) paintLightCurve(ctx, width, height, upper, colors, geometry, phase, raster, mode);
 }
 
 export function createTransitFSM() {
@@ -1572,7 +1623,7 @@ export function createTransitFSM() {
     getState() {
       const state = !target ? 'IDLE_RINGED_ORBIT' : morph < 1 ? 'TARGET_MORPH' : transitState(phase, geometry);
       return { state, renderMode, phase, morph, yaw: orbit.yaw, tilt: orbit.tilt, star,
-        fluxNorm: geometry ? transitFlux(phase, geometry) : 1 };
+        certainty: geometry?.certainty ?? null, fluxNorm: geometry ? transitFlux(phase, geometry) : 1 };
     },
     setRenderMode,
     cycleRenderMode: () => setRenderMode(RENDER_MODES[(RENDER_MODES.indexOf(renderMode) + 1) % RENDER_MODES.length]),
@@ -1582,13 +1633,19 @@ export function createTransitFSM() {
     setTarget(next) {
       next ??= null;
       const changed = targetKey(next) !== targetKey(target);
-      if (changed) previous = next ? { geometry, star, phase, yaw: orbit.yaw, tilt: orbit.tilt } : null;
+      const nextGeometry = next ? transitGeometry(next) : null;
+      if (!nextGeometry?.certainty.showCompanion) {
+        previous = null;
+        morph = 1;
+      } else if (changed) {
+        previous = { star, yaw: orbit.yaw, tilt: orbit.tilt };
+        morph = 0;
+      }
       target = next;
-      geometry = next ? transitGeometry(next) : null;
+      geometry = nextGeometry;
       star = next ? deriveStarProfile(next) : null;
       if (!changed) return;
       phase = geometry?.ingress ?? 0;
-      morph = next ? 0 : 1;
     },
     step(dt, reduced = false) {
       dt = seconds(dt);
@@ -1630,7 +1687,7 @@ export function createTransitFSM() {
       function scene(data, alpha) {
         if (alpha <= 0) return;
         ctx.globalAlpha = alpha;
-        if (data.geometry) paintTransitStar(ctx, width, height, colors, renderMode, data, time, glyphRaster);
+        if (data.star) paintTransitStar(ctx, width, height, colors, renderMode, data, time, glyphRaster);
         else paintIdlePlanet(ctx, width, height, colors, renderMode, data.yaw, data.tilt);
       }
       const fade = smooth(morph);

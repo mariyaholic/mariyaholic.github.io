@@ -2,16 +2,16 @@
 
 ## Open
 
-- Wide 3D Cupola framing, deep-zoom 3D star+planet simulation, briefer diagrams, and 2D host-star variance (`feat/cupola-zoom-visuals-star-sim`, base `main`): Vendored updated `js/cygnus-live-{anim,cupola,diagrams}.js` and `css/cygnus-live.css` (includes `feat/ava-avatar-and-voice`), and refreshed `data/live-history/VENDOR.sha256` (`91/91 OK`).
-- Ava Crescentia PC-98 pixelated avatar and Kokoro-82M XO voice pipeline (`feat/ava-avatar-and-voice`, base `main`): PR #56 open.
+- Run-wide frame/verification totals and batch history hover/progress marks (`feat/run-wide-counts-history-hover`, base `main`): Vendored updated `js/cygnus-live-{engine,diagrams}.js` and `css/cygnus-live.css` (includes `fix/companion-evidence-grading`), and refreshed `data/live-history/VENDOR.sha256` (`91/91 OK`).
+- Evidence-graded companion certainty across 2D `Transitus Lucis` and 3D Cupola (`fix/companion-evidence-grading`, base `main`): PR #58 open.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-{anim,cupola,diagrams}.js` and `css/cygnus-live.css` for wider 3D Cupola framing (~90% clear sky), 3D deep-zoom star+exoplanet simulation, live briefer transit/system diagrams, and 2D `Transitus Lucis` host-star variance (`A/F`, `G`, `K`, `M`), and refreshed `data/live-history/VENDOR.sha256` (91/91 OK).
+Done: Vendored updated `js/cygnus-live-{engine,diagrams}.js` and `css/cygnus-live.css` for run-wide frame & verified/dropped totals and batch-history hover crosshairs, floating tooltips, and goal/axis progress marks, and refreshed `data/live-history/VENDOR.sha256` (91/91 OK).
 Next: Squash-merge into `main` so GitHub Pages republishes `cygnus-live.html`.
-Files: js/cygnus-live-{anim,cupola,diagrams}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
+Files: js/cygnus-live-{engine,diagrams}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
 Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (91/91); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```

@@ -1,4 +1,5 @@
 import { attachXoHelp } from './cygnus-live-xo.js';
+import { companionCertaintyFor, paintModeledCompanion } from './cygnus-live-anim.js';
 
 const DEG = Math.PI / 180;
 const SKY_RADIUS = 880;
@@ -95,7 +96,7 @@ export function starProfileFor(target = {}) {
   const depth = depthPpm(target);
   return {
     seed, spectralClass, coreColor, limbColor, radiusScale, limbDarkening, granulation, spots, spotCount, spotActivity,
-    coronaColor: limbColor, coronaSpread, depth,
+    coronaColor: limbColor, coronaSpread, depth, certainty: companionCertaintyFor(target),
     companionRadiusRatio: depth === null ? 0.11 : clamp(Math.sqrt(depth / 1e6), 0.04, 0.34),
     orbitSeconds: clamp(5.5 + 2.65 * Math.log1p(periodDays(target) ?? 8), 5.5, 19),
   };
@@ -395,6 +396,7 @@ const COMPANION_FRAGMENT = `
   uniform vec3 lightDirection;
   uniform vec3 rimColor;
   uniform float opacity;
+  uniform float outlineOnly;
   varying vec3 surfaceNormal;
   varying vec3 viewNormal;
   varying vec3 viewPosition;
@@ -404,7 +406,9 @@ const COMPANION_FRAGMENT = `
     float crescent = smoothstep(-0.18, 0.40, day);
     vec3 color = vec3(0.018, 0.027, 0.044) + rimColor * (0.17 * max(day, 0.0)
       + (0.07 + 0.50 * crescent) * pow(1.0 - mu, 3.0));
-    gl_FragColor = vec4(color, opacity);
+    color = mix(color, rimColor * (0.57 + 0.43 * crescent), outlineOnly);
+    float coverage = mix(1.0, 1.0 - smoothstep(0.22, 0.68, mu), outlineOnly);
+    gl_FragColor = vec4(color, opacity * coverage);
   }
 `;
 
@@ -454,17 +458,20 @@ function buildCloseUpSystem(three, camera, fade) {
     { tint: tint(), time }, { blending: three.AdditiveBlending, depthWrite: false }, 5);
   corona.position.z = -1.02;
   const orbitGeometry = new three.BufferGeometry().setFromPoints(
-    Array.from({ length: 96 }, (_, i) => new three.Vector3(...orbitPosition(i / 96))));
-  const orbitMaterial = new three.LineBasicMaterial({
+    Array.from({ length: 97 }, (_, i) => new three.Vector3(...orbitPosition((i % 96) / 96))));
+  const orbitMaterial = new three.LineDashedMaterial({
     color: 0x83bdd0, transparent: true, opacity: 0, depthWrite: false,
+    dashSize: 0.16, gapSize: 0,
   });
   const orbit = new three.LineLoop(orbitGeometry, orbitMaterial);
+  orbit.computeLineDistances();
   orbit.name = 'Simulated companion orbit';
   orbit.renderOrder = 6;
   group.add(orbit);
   const companion = shader('Simulated transiting companion', new three.SphereGeometry(1, 36, 24),
-    SPHERE_VERTEX, COMPANION_FRAGMENT,
-    { lightDirection: { value: new three.Vector3() }, rimColor: tint() }, {}, 8);
+    SPHERE_VERTEX, COMPANION_FRAGMENT, {
+      lightDirection: { value: new three.Vector3() }, rimColor: tint(), opacity: { value: 0 }, outlineOnly: { value: 0 },
+    }, { depthWrite: false }, 8);
 
   const starUniforms = photosphere.material.uniforms;
   const planetUniforms = companion.material.uniforms;
@@ -474,8 +481,12 @@ function buildCloseUpSystem(three, camera, fade) {
     update(model, fov, phase, seconds) {
       const fadeFraction = model ? clamp((CLOSE_UP_FOV - fov) / (CLOSE_UP_FOV - TARGET_FOV), 0, 1) : 0;
       opacity.value = fadeFraction ** 2 * (3 - 2 * fadeFraction);
-      orbit.material.opacity = opacity.value * 0.32;
+      const certainty = model?.profile.certainty;
       group.visible = opacity.value > 0;
+      companion.visible = group.visible && certainty.showCompanion;
+      orbit.visible = group.visible && certainty.showOrbit;
+      planetUniforms.opacity.value = opacity.value * (certainty?.opacity ?? 0);
+      orbitMaterial.opacity = opacity.value * (certainty?.orbitOpacity ?? 0);
       fade.value = model?.dimMarker ? opacity.value : 0;
       if (!group.visible) return false;
       const { target } = model;
@@ -495,7 +506,9 @@ function buildCloseUpSystem(three, camera, fade) {
         corona.material.uniforms.tint.value.setStyle(profile.coronaColor, three.LinearSRGBColorSpace);
         corona.scale.setScalar(profile.coronaSpread);
         planetUniforms.rimColor.value.copy(starUniforms.limbColor.value);
+        planetUniforms.outlineOnly.value = Number(Boolean(certainty.outlineOnly));
         companion.scale.setScalar(profile.companionRadiusRatio);
+        orbitMaterial.gapSize = certainty.dashedOrbit ? 0.10 : 0;
       }
       group.position.set(...icrsToUnitVector(target.ra_deg, target.dec_deg)).multiplyScalar(SYSTEM_DISTANCE);
       group.lookAt(camera.position);
@@ -504,8 +517,10 @@ function buildCloseUpSystem(three, camera, fade) {
       group.scale.setScalar(12 * profile.radiusScale * zoom ** 0.36 * fit);
       time.value = seconds;
       starUniforms.spin.value = starSpin(seconds);
-      companion.position.set(...orbitPosition(phase));
-      planetUniforms.lightDirection.value.copy(companion.position).normalize().negate();
+      if (companion.visible) {
+        companion.position.set(...orbitPosition(phase));
+        planetUniforms.lightDirection.value.copy(companion.position).normalize().negate();
+      }
       return true;
     },
   };
@@ -930,36 +945,40 @@ function drawScanWaveform(ctx, width, height, seconds) {
 function drawSystemDiagram(ctx, width, height, profile, phase, seconds) {
   const cx = width / 2, cy = height / 2;
   const radius = Math.min(height * 0.37, width / 7) * profile.radiusScale;
+  const { certainty } = profile;
   const [x, y, z] = orbitPosition(phase);
   const companion = () => {
     const dx = cx + radius * x, dy = cy - radius * y;
     const size = radius * profile.companionRadiusRatio;
-    fillDisk(ctx, dx, dy, size, '#071018');
-    ctx.strokeStyle = profile.limbColor;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    const angle = Math.atan2(cy - dy, cx - dx);
-    ctx.arc(dx, dy, size, angle - 0.82, angle + 0.82);
-    ctx.stroke();
+    paintModeledCompanion(ctx, dx, dy, size, certainty,
+      { fill: '#071018', rim: profile.limbColor, lightAngle: Math.atan2(cy - dy, cx - dx) });
   };
-  const glowRadius = radius * profile.coronaSpread;
-  const glow = ctx.createRadialGradient?.(cx, cy, radius * 0.90, cx, cy, glowRadius);
-  if (glow) {
-    glow.addColorStop(0, `${profile.coronaColor}81`);
-    glow.addColorStop(0.36, `${profile.coronaColor}28`);
-    glow.addColorStop(1, `${profile.coronaColor}00`);
-    fillDisk(ctx, cx, cy, glowRadius, glow);
+  if (certainty.showCompanion) {
+    const glowRadius = radius * profile.coronaSpread;
+    const glow = ctx.createRadialGradient?.(cx, cy, radius * 0.90, cx, cy, glowRadius);
+    if (glow) {
+      glow.addColorStop(0, `${profile.coronaColor}81`);
+      glow.addColorStop(0.36, `${profile.coronaColor}28`);
+      glow.addColorStop(1, `${profile.coronaColor}00`);
+      fillDisk(ctx, cx, cy, glowRadius, glow);
+    }
   }
 
-  ctx.strokeStyle = '#447083';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 0; i <= 64; i++) {
-    const [px, py] = orbitPosition(i / 64);
-    ctx.lineTo(cx + radius * px, cy - radius * py);
+  if (certainty.showOrbit) {
+    ctx.save();
+    ctx.globalAlpha = certainty.orbitOpacity;
+    ctx.strokeStyle = '#83bdd0';
+    ctx.lineWidth = 1;
+    ctx.setLineDash?.(certainty.dashedOrbit ? [3, 4] : []);
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const [px, py] = orbitPosition(i / 64);
+      ctx.lineTo(cx + radius * px, cy - radius * py);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.stroke();
-  if (z < 0) companion();
+  if (certainty.showCompanion && z < 0) companion();
 
   const star = ctx.createRadialGradient?.(cx, cy, 0, cx, cy, radius);
   star?.addColorStop(0, profile.coreColor);
@@ -983,7 +1002,7 @@ function drawSystemDiagram(ctx, width, height, profile, phase, seconds) {
     ctx.fill();
   }
   ctx.restore();
-  if (z >= 0) companion();
+  if (certainty.showCompanion && z >= 0) companion();
 }
 
 function makeBrieferVisuals(panel) {
@@ -1017,16 +1036,23 @@ function makeBrieferVisuals(panel) {
       if (next === profile && scan === scanning) return;
       profile = next;
       scanning = scan;
-      const hasDepth = profile && profile.depth !== null;
+      const certainty = profile?.certainty;
+      const hasDepth = certainty?.showCompanion && profile.depth !== null;
       section.hidden = !profile && !scanning;
       curve.figure.hidden = !hasDepth && !scanning;
       system.figure.hidden = !profile;
       const curveLabel = scanning ? 'Live scan · simulated waveform' :
         hasDepth ? `Transit model · ${depthLabel(profile.depth)}` : '';
-      const modelLabel = profile ?
-        `Visual model · ${profile.spectralClass}-type / Rp/R★ ≈ ${profile.companionRadiusRatio.toFixed(2)}` : '';
+      let modelLabel = '';
+      if (profile) {
+        const host = `Visual model · ${profile.spectralClass}-type`;
+        const assumed = profile.depth === null ? ' (assumed)' : '';
+        modelLabel = certainty.showCompanion ?
+          `${host} / Rp/R★ ≈ ${profile.companionRadiusRatio.toFixed(2)}${assumed} · ${certainty.label}` :
+          `${host} · ${certainty.status} (no companion)`;
+      }
       curve.caption.textContent = curveLabel;
-      system.caption.textContent = profile?.depth === null ? `${modelLabel} (assumed)` : modelLabel;
+      system.caption.textContent = modelLabel;
       curve.canvas.setAttribute('aria-label', hasDepth ? `${curveLabel}. Normalized flux versus orbital phase.` : curveLabel);
       system.canvas.setAttribute('aria-label', system.caption.textContent);
     },
@@ -1302,7 +1328,8 @@ export function mountSpaceCupola(container, options = {}) {
     const hasModel = row && !row.summary && ((!row.workerOnly && !worker) || depthPpm(row) !== null);
     if (hasModel) {
       const key = starKey(row);
-      const settings = JSON.stringify([key, row.tmag, depthPpm(row), periodDays(row)]);
+      const certainty = companionCertaintyFor(row);
+      const settings = JSON.stringify([key, row.tmag, depthPpm(row), periodDays(row), certainty.label]);
       const started = simulation && simulation.key === key ? simulation.started : animationTime;
       const profile = simulation?.settings === settings ? simulation.profile : starProfileFor(row);
       simulation = { target: row, key, settings, profile, started, dimMarker };
@@ -1408,7 +1435,7 @@ export function mountSpaceCupola(container, options = {}) {
       if (previousCursor && pointers.size === 0 && cameraChanged) updateHover(previousCursor);
     }
     const cameraReadout = `RA ${view.raDeg.toFixed(2)}°   DEC ${view.decDeg >= 0 ? '+' : ''}${view.decDeg.toFixed(2)}°   FOV ${view.fov.toFixed(1)}°`;
-    const readout = showingModel ? `${cameraReadout}   ·   VISUAL MODEL` : cameraReadout;
+    const readout = showingModel ? `${cameraReadout}   ·   VISUAL MODEL   ·   ${simulation.profile.certainty.label}` : cameraReadout;
     if (hud.camera.textContent !== readout) hud.camera.textContent = readout;
     if (!reduced && (moving || activeBeacons || showingModel || animateDiagrams)) {
       previousTime = now;
