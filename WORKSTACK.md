@@ -2,16 +2,16 @@
 
 ## Open
 
-- `Organon Sonorum` audio synthesizer, EQ presets, cohesive non-repeating radio, 21 reworked rubato + clean-cut themes (with shortened Sol/Terra & DS4.1 rename), and top-right Ko-fi badge (`feat/audio-synth-radio-themes`, base `main`): Vendored updated JS, CSS, `cygnus-live.html` CSP, all 21 full + clean-cut audio assets, and refreshed `data/live-history/VENDOR.sha256` (`157/157 OK`).
+- Compact `Organon Sonorum` deck with EQ dropdown, built-in clean-cut radio transitions, and flush hero column alignment (`fix/compact-audio-synth-deck`, base `main`): Vendored updated `js/cygnus-live-{audio,diagrams}.js` and `css/cygnus-live.css`, and refreshed `data/live-history/VENDOR.sha256` (`157/157 OK`).
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored `js/cygnus-live-{audio,diagrams,anim,engine}.js`, `css/cygnus-live.css`, `cygnus-live.html` live CSP (`https://storage.ko-fi.com`), and all 21 reworked rubato + clean-cut audio themes (including shortened Sol/Terra, DS4.1 rename, and 6 new themes), removed retired `flash-glass-meridian.*`, and refreshed `data/live-history/VENDOR.sha256` (157/157 OK).
+Done: Vendored compact `Organon Sonorum` UI (`js/cygnus-live-{audio,diagrams}.js`, `css/cygnus-live.css`) replacing sliders/DJ buttons with an EQ preset dropdown and built-in clean-cut radio transitions aligned flush with `Transitus Lucis`; refreshed `data/live-history/VENDOR.sha256` (157/157 OK).
 Next: Squash-merge into `main` so GitHub Pages republishes `cygnus-live.html`.
-Files: cygnus-live.html, js/cygnus-live-{audio,diagrams,anim,engine}.js, css/cygnus-live.css, audio/*, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (157/157); `uika session check` and `uika encore lint` passed; no new SIM incident
+Files: js/cygnus-live-{audio,diagrams}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (157/157); headless Firefox alignment verified at `1440×1050`; `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
 
