@@ -1,3 +1,5 @@
+import { attachXoHelp } from './cygnus-live-xo.js';
+
 const DEG = Math.PI / 180;
 const SKY_RADIUS = 880;
 const HOME = { raDeg: 270, decDeg: 66.56, fov: 58 };
@@ -336,12 +338,16 @@ function buildCatalogue(three, catalogue, pixelRatio, focalPixels) {
 const TIER_TINTS = {
   T0: [0.66, 0.74, 0.79], T1: [0.60, 0.83, 1], T2: [0.49, 1, 0.78], T3: [1, 0.79, 0.50],
 };
+const FILTER_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
+const markerTier = target => /^(?:closed|reject(?:ed)?)(?:$|[ _-])/i.test(target.disposition ?? '')
+  ? 'closed' : target.tier;
 const sameTarget = (a, b) => a === b || Boolean(a && b && (a.slug ?? a.tic ?? a.name) != null &&
   (a.slug ?? a.tic ?? a.name) === (b.slug ?? b.tic ?? b.name) && a.batch === b.batch);
 
-export function cupolaMarkers(targets, workers) {
+export function cupolaMarkers(targets, workers, tierFilter) {
   return [
-    ...targets.filter(targetCoordinates).map(target => ({ target })),
+    ...targets.filter(target => targetCoordinates(target) && (!tierFilter || tierFilter.has(markerTier(target))))
+      .map(target => ({ target })),
     ...workers.filter(worker => worker?.stage !== 'idle' && targetCoordinates(worker)).map(worker => ({ worker })),
   ];
 }
@@ -464,7 +470,7 @@ function addElement(parent, tag, properties, styles) {
   return element;
 }
 
-function makeHud(root, listen, close, slew, toggle) {
+function makeHud(root, listen, close, slew, toggle, toggleTier) {
   const panel = {
     position: 'absolute', display: 'flex', flexWrap: 'wrap', alignItems: 'center',
     gap: '6px 12px', maxWidth: '92%', pointerEvents: 'none',
@@ -472,10 +478,10 @@ function makeHud(root, listen, close, slew, toggle) {
   const buttonStyle = {
     padding: '6px 9px', cursor: 'pointer', font: 'inherit', pointerEvents: 'auto', letterSpacing: '.04em',
   };
-  const button = (parent, text, action) => {
+  const button = (parent, text, action, styles) => {
     const control = addElement(parent, 'button', {
       className: 'cl-cupola-hud-button', type: 'button', textContent: text,
-    }, buttonStyle);
+    }, { ...buttonStyle, ...styles });
     listen(control, 'click', action);
     return control;
   };
@@ -485,6 +491,19 @@ function makeHud(root, listen, close, slew, toggle) {
   camera.setAttribute('aria-live', 'off');
   const picker = addElement(top, 'select', {className: 'cl-cupola-picker'}, buttonStyle);
   picker.setAttribute('aria-label', 'Cupola target');
+  const tierGroup = addElement(top, 'div', { className: 'cl-cupola-tiers' }, {
+    display: 'flex', gap: '4px', flexWrap: 'wrap',
+  });
+  tierGroup.setAttribute('role', 'group');
+  tierGroup.setAttribute('aria-label', 'Recorded marker tiers');
+  const tierButtons = new Map();
+  for (const tier of FILTER_TIERS) {
+    const control = button(tierGroup, tier === 'closed' ? 'Closed' : tier, () => toggleTier(tier), {
+      borderRadius: '999px', padding: '4px 8px',
+    });
+    control.dataset.tier = tier;
+    tierButtons.set(tier, control);
+  }
   const bottom = addElement(root, 'div', {}, { ...panel, bottom: 'clamp(12px, 6vh, 62px)', left: '5%' });
   bottom.setAttribute('role', 'group');
   bottom.setAttribute('aria-label', 'Sky coordinates and landmarks');
@@ -515,7 +534,7 @@ function makeHud(root, listen, close, slew, toggle) {
     pointerEvents: 'none', color: '#c3dfe2',
   });
   status.setAttribute('role', 'status');
-  return { exit, camera, toggles, picker, tooltip, pinned, status };
+  return { top, exit, camera, toggles, tierButtons, picker, tooltip, pinned, status };
 }
 
 const MISSING = '—';
@@ -668,6 +687,7 @@ export function mountSpaceCupola(container, options = {}) {
   let renderer, three, sky, structure, camera, structureCamera, bezel, marker, grids, catalogue;
   let targets = Array.isArray(options.targets) ? options.targets.filter(targetCoordinates) : [];
   let workers = Array.isArray(options.workers) ? options.workers : [];
+  let tierFilter = new Set(options.tierFilter ?? FILTER_TIERS);
   let markers = [];
   let selected = targetCoordinates(options.pinned) ? options.pinned : null;
   let selectedLane = options.selectedLane ?? null;
@@ -707,6 +727,12 @@ export function mountSpaceCupola(container, options = {}) {
     if (grids) grids[key].visible = gridVisible[key];
     syncToggles();
     requestFrame();
+  }, tier => {
+    if (tierFilter.has(tier)) tierFilter.delete(tier);
+    else tierFilter.add(tier);
+    syncTierButtons();
+    refreshMarkers();
+    options.onToggleTier?.(tier);
   });
   const briefer = makeBriefer(root, listen, {
     close: closeBriefer,
@@ -726,6 +752,15 @@ export function mountSpaceCupola(container, options = {}) {
       if (hadRecordedPin) options.onUnpin?.();
     },
   });
+  const help = attachXoHelp(hud.top, 'cupola', { root, signal: events.signal });
+  for (const type of ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    listen(help.popover, type, event => event.stopPropagation());
+  }
+  listen(help.popover, 'pointerenter', () => {
+    previousCursor = null;
+    hud.tooltip.hidden = true;
+  });
+  help.el.style.pointerEvents = 'auto';
   listen(briefer.panel, 'pointerenter', () => {
     previousCursor = null;
     hud.tooltip.hidden = true;
@@ -788,6 +823,12 @@ export function mountSpaceCupola(container, options = {}) {
   function syncToggles() {
     for (const [key, control] of Object.entries(hud.toggles)) {
       control.setAttribute('aria-pressed', String(gridVisible[key]));
+    }
+  }
+
+  function syncTierButtons() {
+    for (const [tier, control] of hud.tierButtons) {
+      control.setAttribute('aria-pressed', String(tierFilter.has(tier)));
     }
   }
 
@@ -860,7 +901,7 @@ export function mountSpaceCupola(container, options = {}) {
   }
 
   function refreshMarkers() {
-    markers = cupolaMarkers(targets, workers);
+    markers = cupolaMarkers(targets, workers, tierFilter);
     selected = targets.find(target => sameTarget(target, selected)) ?? selected;
     const readout = selected ? markerReadout({target: selected}) : '';
     if (hud.pinned.textContent !== readout) hud.pinned.textContent = readout;
@@ -916,6 +957,10 @@ export function mountSpaceCupola(container, options = {}) {
       targets = Array.isArray(data.targets) ? data.targets.filter(targetCoordinates) : [];
     }
     if (data.workers !== undefined) workers = Array.isArray(data.workers) ? data.workers : [];
+    if (data.tierFilter !== undefined) {
+      tierFilter = new Set(data.tierFilter ?? FILTER_TIERS);
+      syncTierButtons();
+    }
     if (data.pinned !== undefined) {
       selected = targetCoordinates(data.pinned) ? data.pinned : null;
       if (briefed?.target && !sameTarget(briefed.target, selected)) closeBriefer();
@@ -1052,9 +1097,9 @@ export function mountSpaceCupola(container, options = {}) {
   }, { passive: false });
 
   listen(root, 'keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
-    if ((event.target === hud.picker || briefer.panel.contains(event.target)) &&
+    if ((event.target === hud.picker || briefer.panel.contains(event.target) || help.popover.contains(event.target)) &&
         key !== 'tab' && key !== 'escape') return;
     const step = state.getState().fov / 23;
     switch (key) {
@@ -1119,11 +1164,11 @@ export function mountSpaceCupola(container, options = {}) {
     if (destroyed) return;
     destroyed = true;
     cancelFrame();
+    const restoreFocus = root.contains(document.activeElement);
     events.abort();
     if (!media?.addEventListener) media?.removeListener?.(motionChanged);
     resizeObserver?.disconnect();
     intersection?.disconnect();
-    const restoreFocus = root.contains(document.activeElement);
     root.remove();
     disposeScene(sky);
     disposeScene(structure);
@@ -1135,6 +1180,7 @@ export function mountSpaceCupola(container, options = {}) {
   }
 
   syncToggles();
+  syncTierButtons();
   refreshMarkers();
   hud.exit.focus({ preventScroll: true });
   resize();
