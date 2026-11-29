@@ -2,18 +2,16 @@
 
 ## Open
 
-- Live deck UX polish, zoomable linear history, tier filters, 15-track soundtrack, and Ava Crescentia XO (`feat/live-deck-ux-xo`, stacked on `feat/cupola-immersive-deck`): Vendored updated `js/cygnus-live-{engine,audio,cupola,diagrams,xo}.js`, `css/cygnus-live.css`, `audio/manifest.json`, and 24 new audio/score assets from `ad_astra` (`17/17` Astra VERIFIED) and refreshed `data/live-history/VENDOR.sha256` (`75/75 OK`).
-- Immersive 3D Cupola deck and right-hand target briefer (`feat/cupola-immersive-deck`, stacked on `fix/tabula-stellarum-order-jitter`): PR #53 open.
-- Tabula Stellarum column ordering and sticky-seam jitter fix (`fix/tabula-stellarum-order-jitter`): PR #52 open.
+- Ava Crescentia PC-98 pixelated avatar and Kokoro-82M XO voice pipeline (`feat/ava-avatar-and-voice`, base `main`): Vendored `img/ava-xo-px.png`, `audio/xo/*` (7 `.ogg`/`.m4a` clips + `manifest.json`), `js/cygnus-live-{audio,cupola,diagrams,xo}.js`, and `css/cygnus-live.css`, and refreshed `data/live-history/VENDOR.sha256` (`91/91 OK`).
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-{engine,audio,cupola,diagrams,xo}.js`, `css/cygnus-live.css`, `audio/manifest.json`, and 24 new audio/score files for the 15-track soundtrack, zoomable linear history, synced tier filters, single-line Transitus Lucis measurements, and Ava Crescentia XO cards, and refreshed `data/live-history/VENDOR.sha256` (75/75 OK).
-Next: Squash-merge PR #52, PR #53, and this stacked PR (`feat/live-deck-ux-xo`) in order into `main`.
-Files: js/cygnus-live-{engine,audio,cupola,diagrams,xo}.js, css/cygnus-live.css, audio/*, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (75/75); `uika session check` and `uika encore lint` passed; no new SIM incident
+Done: Vendored Ava Crescentia's pixelated PC-98 avatar (`img/ava-xo-px.png`), 7 Kokoro-82M XO voice briefings (`audio/xo/*`), and updated `js/cygnus-live-{audio,cupola,diagrams,xo}.js` and `css/cygnus-live.css` with `-5.5 dB` music ducking and comm-meter animation, and refreshed `data/live-history/VENDOR.sha256` (91/91 OK).
+Next: Squash-merge `feat/ava-avatar-and-voice` directly into `main` so GitHub Pages republishes `cygnus-live.html`.
+Files: img/ava-xo-px.png, audio/xo/*, js/cygnus-live-{audio,cupola,diagrams,xo}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
+Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (91/91); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
 

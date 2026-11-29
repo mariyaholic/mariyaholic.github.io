@@ -9,7 +9,7 @@ import {
   createTelemetryFSM,
 } from './cygnus-live-anim.js';
 import {createObservatoryAudio} from './cygnus-live-audio.js';
-import {createXoWelcome, attachXoHelp} from './cygnus-live-xo.js';
+import {createXoVoice, createXoWelcome, attachXoHelp} from './cygnus-live-xo.js';
 
 const SKY_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
 const OUTCOMES = {
@@ -1665,14 +1665,19 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   const card = createPunchCard(view, fullUrl);
   const summary = compact ? createSummary(view, fullUrl) : null;
   const toolbar = compact ? null : createToolbar(view);
+  const audioBaseUrl = safeUrl(root.dataset.audioUrl, document.baseURI);
   audio = compact ? null : createObservatoryAudio({
-    audioBase: root.dataset.audioUrl || null,
+    audioBase: audioBaseUrl?.href ?? null,
     manifestUrl: root.dataset.audioManifest || null,
     originBase: document.baseURI,
     win: window,
     doc: document,
     onChange: () => toolbar?.updateAudio(),
   });
+  const voiceBase = audioBaseUrl ? new URL('xo/', audioBaseUrl).href : new URL('./audio/xo/', import.meta.url).href;
+  const avatarUrl = root.dataset.xoAvatar ? safeUrl(root.dataset.xoAvatar, document.baseURI)?.href
+    : (audioBaseUrl ? new URL('../img/ava-xo-px.png', audioBaseUrl).href : new URL('./img/ava-xo-px.png', import.meta.url).href);
+  const xoVoice = compact ? null : createXoVoice({voiceBase, audio, win: window});
   const counters = compact ? null : createCounters(view);
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
@@ -1694,11 +1699,11 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   if (!compact) {
     let storage;
     try { storage = window.localStorage; } catch { storage = null; }
-    welcome = createXoWelcome(consoleEl, {storage});
+    welcome = createXoWelcome(consoleEl, {storage, avatarUrl, voice: xoVoice});
     for (const [key, part] of [
       ['astrolabe', sky], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
     ]) {
-      attachXoHelp(part.head, key, {root: consoleEl, signal: view.events.signal});
+      attachXoHelp(part.head, key, {root: consoleEl, signal: view.events.signal, avatarUrl, voice: xoVoice});
     }
   }
 
@@ -1744,6 +1749,8 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       cupola = mod.mountSpaceCupola(document.body, {
         catalogue: skyCatalogue,
         ...cupolaData(),
+        avatarUrl,
+        xoVoice,
         onToggleTier: toggleTier,
         onSelectTarget: target => pin(target),
         onUnpin: () => unpin(),
@@ -2090,6 +2097,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     events.abort();
     welcome?.destroy();
     closeCupola();
+    xoVoice?.destroy();
     clearPendingLink();
     resize?.disconnect();
     theme.disconnect();
