@@ -515,7 +515,7 @@ export function createObservatoryAudio({
     radioTimer = win.setTimeout(() => {
       radioTimer = null;
       if (!destroyed && enabled && radioMode && ctx?.state === 'running' && catalog.tracks.size > 1) {
-        nextCohesiveTrack({ cut: mixVersion === 'cut' });
+        nextCohesiveTrack({ cut: true });
       }
     }, waitMs);
   }

@@ -1008,20 +1008,32 @@ function createToolbar(view) {
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
   const integrity = node('div', {class: 'cl-integrity'});
+  const kofiCupSvg = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none">' +
+    '<path d="M3 6.5h10.5v5.2a3.8 3.8 0 0 1-3.8 3.8H6.8A3.8 3.8 0 0 1 3 11.7V6.5Z" stroke="#ffc275" stroke-width="1.6"/>' +
+    '<path d="M13.5 7.5h1.9a2.1 2.1 0 0 1 0 4.2h-1.9" stroke="#ffc275" stroke-width="1.5"/>' +
+    '<path d="M8.25 12.6c-1.35-.9-2.25-1.7-2.25-2.65a1.3 1.3 0 0 1 2.25-.85 1.3 1.3 0 0 1 2.25.85c0 .95-.9 1.75-2.25 2.65Z" fill="#86edc6"/>' +
+    '<path d="M5.8 3.8c.4-.7.4-1.3 0-2M8.8 3.8c.4-.7.4-1.3 0-2" stroke="#ffc275" stroke-width="1.2" stroke-linecap="round"/>' +
+    '</svg>',
+  );
   const kofiLink = node('a', {
     class: 'cl-kofi-link',
     href: 'https://ko-fi.com/O5O5YFZ0W',
     target: '_blank',
     rel: 'noopener noreferrer',
-    'aria-label': 'Buy Me a Coffee at ko-fi.com',
+    'aria-label': 'Support Cygnus Observatory on Ko-fi',
+    title: 'Support Cygnus Observatory on Ko-fi',
   });
-  const kofiImg = node('img', {
-    class: 'cl-kofi-img',
-    height: '36',
-    src: 'https://storage.ko-fi.com/cdn/kofi6.png?v=6',
-    alt: 'Buy Me a Coffee at ko-fi.com',
+  const kofiIcon = node('img', {
+    class: 'cl-kofi-icon',
+    width: '18',
+    height: '18',
+    src: kofiCupSvg,
+    alt: '',
+    'aria-hidden': 'true',
   });
-  kofiLink.append(kofiImg);
+  const kofiLabel = node('span', {class: 'cl-kofi-label'}, 'KO-FI · SUPPORT');
+  kofiLink.append(kofiIcon, kofiLabel);
   const xo = button('XO', () => view.openXo(), {class: 'cl-xo-toggle', 'aria-label': 'Open Ava Crescentia’s welcome card'});
   let scrubbing = false;
   let pointer = false;
@@ -1160,89 +1172,47 @@ function createAudioSynth(view) {
     view.audio?.toggle();
     update();
   }, {class: 'cl-audio-toggle', 'aria-pressed': 'true'});
-  const radioBtn = button('RADIO', () => {
+  const radioBtn = button('RADIO ON', () => {
     const cur = Boolean(view.audio?.getSynthState?.().radioMode);
     view.audio?.setRadioMode?.(!cur);
     update();
-  }, {class: 'cl-radio-toggle', 'aria-pressed': 'true', title: 'Chain musically cohesive themes without repeating transitions until exhausted'});
-  const mixSwitch = node('div', {class: 'cl-mode-switch cl-mix-switch', role: 'group', 'aria-label': 'Audio mix version', 'data-mix': 'full'});
-  const fullMixBtn = button('FULL', () => {
-    view.audio?.setMixVersion?.('full');
-    update();
-  }, {'data-mix': 'full', 'aria-pressed': 'true', title: 'Full rubato score'});
-  const cutMixBtn = button('CUT', () => {
-    view.audio?.setMixVersion?.('cut');
-    update();
-  }, {'data-mix': 'cut', 'aria-pressed': 'false', title: 'Cleaner cut-in / cut-out remix version'});
-  mixSwitch.append(fullMixBtn, cutMixBtn);
-  const nextBtn = button('CUT NEXT ⏭', () => {
+  }, {class: 'cl-radio-toggle', 'aria-pressed': 'true', title: 'Automatically chain cohesive themes without repeating paths until exhausted'});
+  const nextBtn = button('⏭', () => {
     view.audio?.nextCohesiveTrack?.({cut: true});
     update();
-  }, {class: 'cl-radio-next', 'aria-label': 'Chain to next cohesive theme', title: 'Clean cut-in to the next most cohesive theme'});
-  tools.append(audioBtn, radioBtn, mixSwitch, nextBtn);
+  }, {class: 'cl-radio-next', 'aria-label': 'Next cohesive theme', title: 'Skip to next cohesive theme'});
+  tools.append(audioBtn, radioBtn, nextBtn);
   head.append(tools);
 
-  const body = node('div', {class: 'cl-synth-body'});
   const deckRow = node('div', {class: 'cl-synth-deck'});
   const deckInfo = node('div', {class: 'cl-synth-info'});
+  const selectRow = node('div', {class: 'cl-synth-selects'});
   const trackSelect = node('select', {class: 'cl-track-select', 'aria-label': 'Soundtrack theme', hidden: ''});
-  const trackMeta = node('p', {class: 'cl-radio-meta'}, 'COHESIVE RADIO · STANDBY');
-  const queueMeta = node('p', {class: 'cl-radio-queue'}, 'NEXT // —');
-  deckInfo.append(trackSelect, trackMeta, queueMeta);
+  const eqSelect = node('select', {class: 'cl-eq-select', 'aria-label': 'Equalizer preset'});
+  for (const preset of EQ_PRESETS) {
+    eqSelect.append(node('option', {value: preset.id}, `EQ · ${preset.label}`));
+  }
+  selectRow.append(trackSelect, eqSelect);
+  const queueMeta = node('p', {class: 'cl-radio-queue'}, 'COHESIVE RADIO · STANDBY');
+  deckInfo.append(selectRow, queueMeta);
 
   const vizWell = node('div', {class: 'cl-surface cl-synth-viz'});
   const vizCanvas = canvas();
   vizWell.append(vizCanvas);
   deckRow.append(deckInfo, vizWell);
-
-  const eqRow = node('div', {class: 'cl-eq-row'});
-  const eqLabel = node('span', {class: 'cl-synth-label'}, 'EQ');
-  const eqGroup = node('div', {class: 'cl-eq-presets', role: 'group', 'aria-label': 'Equalizer presets'});
-  const eqButtons = EQ_PRESETS.map(preset => {
-    const btn = button(preset.label, () => {
-      view.audio?.setEqPreset?.(preset.id);
-      update();
-      view.requestPaint();
-    }, {'data-eq': preset.id, 'aria-pressed': String(preset.id === 'flat')});
-    eqGroup.append(btn);
-    return [preset.id, btn];
-  });
-  eqRow.append(eqLabel, eqGroup);
-
-  const knobRow = node('div', {class: 'cl-synth-knobs'});
-  function makeSlider(labelText, attrs, onInput) {
-    const wrap = node('label', {class: 'cl-synth-knob'});
-    const top = node('span', {class: 'cl-synth-knob-head'});
-    const name = node('span', {}, labelText);
-    const val = node('span', {class: 'cl-synth-knob-val'}, '—');
-    const input = node('input', {type: 'range', ...attrs});
-    input.addEventListener('input', () => {
-      onInput(Number(input.value));
-      update();
-      view.requestPaint();
-    });
-    top.append(name, val);
-    wrap.append(top, input);
-    return {wrap, input, val};
-  }
-  const cutoffSlider = makeSlider('FILTER', {min: '-2400', max: '3200', step: '100', value: '0', 'aria-label': 'Synthesizer filter cutoff offset'}, value => {
-    view.audio?.setSynthParams?.({cutoffOffset: value});
-  });
-  const resoSlider = makeSlider('RESO', {min: '0.5', max: '8', step: '0.1', value: '0.65', 'aria-label': 'Synthesizer filter resonance'}, value => {
-    view.audio?.setSynthParams?.({resonance: value});
-  });
-  const rateSlider = makeSlider('RATE', {min: '0.85', max: '1.15', step: '0.01', value: '1', 'aria-label': 'Synthesizer playback rate'}, value => {
-    view.audio?.setSynthParams?.({rate: value});
-  });
-  knobRow.append(cutoffSlider.wrap, resoSlider.wrap, rateSlider.wrap);
-
-  body.append(deckRow, eqRow, knobRow);
-  el.append(body);
+  el.append(deckRow);
 
   let trackCatalogKey = '';
 
   trackSelect.addEventListener('change', () => {
     if (trackSelect.value) view.audio?.selectTrack(trackSelect.value);
+  });
+  eqSelect.addEventListener('change', () => {
+    if (eqSelect.value) {
+      view.audio?.setEqPreset?.(eqSelect.value);
+      update();
+      view.requestPaint();
+    }
   });
 
   function update() {
@@ -1259,22 +1229,9 @@ function createAudioSynth(view) {
     radioBtn.textContent = radioOn ? 'RADIO ON' : 'LOOP 1';
     radioBtn.setAttribute('aria-pressed', String(radioOn));
 
-    const mix = synthState?.mixVersion === 'cut' ? 'cut' : 'full';
-    mixSwitch.dataset.mix = mix;
-    fullMixBtn.setAttribute('aria-pressed', String(mix === 'full'));
-    cutMixBtn.setAttribute('aria-pressed', String(mix === 'cut'));
-
     const activeEq = synthState?.eqPreset || 'flat';
-    for (const [id, btn] of eqButtons) {
-      btn.setAttribute('aria-pressed', String(id === activeEq));
-    }
-    if (synthState) {
-      cutoffSlider.input.value = String(Math.round(synthState.cutoffOffset ?? 0));
-      cutoffSlider.val.textContent = `${((synthState.filterHz || 2200) / 1000).toFixed(1)} kHz`;
-      resoSlider.input.value = String(Number(synthState.resonance ?? 0.65).toFixed(2));
-      resoSlider.val.textContent = `Q ${Number(synthState.resonance ?? 0.65).toFixed(1)}`;
-      rateSlider.input.value = String(Number(synthState.rate ?? 1).toFixed(2));
-      rateSlider.val.textContent = `${Number(synthState.rate ?? 1).toFixed(2)}×`;
+    if (EQ_PRESETS.some(p => p.id === activeEq) && eqSelect.value !== activeEq) {
+      eqSelect.value = activeEq;
     }
 
     const catalog = view.audio?.getCatalog?.();
@@ -1301,24 +1258,18 @@ function createAudioSynth(view) {
         trackSelect.value = catalog.activeTrackId;
       }
       const active = tracks.find(t => t.id === catalog.activeTrackId) || tracks[0];
-      if (active) {
-        const rubatoPct = Math.round((active.rubato ?? 0.08) * 100);
-        trackMeta.textContent = `${active.mode} · ${active.bpm} BPM · RUBATO ±${rubatoPct}% · ${mix === 'cut' ? 'CLEAN CUT' : 'FULL SCORE'}`;
-      }
-      const stats = synthState?.radioStats;
-      if (synthState?.nextTrackTitle) {
-        const pct = Number.isFinite(synthState.nextCohesion) ? `${Math.round(synthState.nextCohesion * 100)}%` : '—';
-        const chainProgress = stats?.totalEdges ? `${stats.usedEdges}/${stats.totalEdges} paths` : '';
-        queueMeta.textContent = `NEXT → ${synthState.nextTrackTitle} · ${pct} MATCH${chainProgress ? ` · ${chainProgress}` : ''}`;
-      } else {
-        queueMeta.textContent = 'NEXT // —';
-      }
+      const prefix = active ? `${active.mode} · ${active.bpm} BPM` : '';
+      const nextText = synthState?.nextTrackTitle
+        ? `NEXT → ${synthState.nextTrackTitle}${Number.isFinite(synthState.nextCohesion) ? ` (${Math.round(synthState.nextCohesion * 100)}%)` : ''}`
+        : '';
+      queueMeta.textContent = [prefix, nextText].filter(Boolean).join(' · ') || 'COHESIVE RADIO';
+      queueMeta.title = queueMeta.textContent;
       nextBtn.disabled = false;
     } else {
       trackSelect.hidden = true;
       nextBtn.disabled = true;
-      trackMeta.textContent = on ? 'SYNTHESIZER READY' : 'AUDIO MUTED (PRESS M)';
-      queueMeta.textContent = 'SINGLE SCORE MODE';
+      queueMeta.textContent = on ? 'SYNTHESIZER READY' : 'AUDIO MUTED (PRESS M)';
+      queueMeta.title = queueMeta.textContent;
     }
   }
 
@@ -2131,7 +2082,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     try { storage = window.localStorage; } catch { storage = null; }
     welcome = createXoWelcome(consoleEl, {storage, avatarUrl, voice: xoVoice});
     for (const [key, part] of [
-      ['astrolabe', sky], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
+      ['astrolabe', sky], ['audio', synth], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
     ]) {
       attachXoHelp(part.head, key, {root: consoleEl, signal: view.events.signal, avatarUrl, voice: xoVoice});
     }
