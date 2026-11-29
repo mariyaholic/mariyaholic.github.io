@@ -207,12 +207,15 @@ function createOrbit(initialTilt, minTilt, maxTilt, sensitivity) {
   return orbit;
 }
 
-function makeStars(count, seed, glyphs = ['·', '+', '*', '✦']) {
-  function random() {
+function seededRandom(seed) {
+  return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
-  }
+  };
+}
 
+function makeStars(count, seed, glyphs = ['·', '+', '*', '✦']) {
+  const random = seededRandom(seed);
   return Array.from({ length: count }, () => ({
     x: random(), y: random(), phase: random() * TAU, speed: 0.6 + random() * 1.4,
     glyph: glyphs[Math.floor(random() * glyphs.length)],
@@ -1097,6 +1100,80 @@ const LIGHT = [-0.56, -0.49, 0.67];
 const lightLength = Math.hypot(...LIGHT);
 const [lightX, lightY, lightZ] = LIGHT.map(value => value / lightLength);
 
+const STAR_MODELS = [
+  { spectralClass: 'A/F', coreColor: '#d8ebff', midColor: '#a7cfff', limbColor: '#7eb8ff', coronaColor: '#7eb8ff',
+    radius: [1.08, 1.16], limb: [0.55, 0.68], corona: 0.87, grain: 0.13, spotCount: [0, 0] },
+  { spectralClass: 'G', coreColor: '#fff2cc', midColor: '#ffd887', limbColor: '#f2b955', coronaColor: '#f2b955',
+    radius: [0.99, 1.07], limb: [0.69, 0.83], corona: 0.72, grain: 0.17, spotCount: [0, 2],
+    spotRadius: 0.085, spotDarkness: 0.28 },
+  { spectralClass: 'K', coreColor: '#ffd49b', midColor: '#f7a05b', limbColor: '#e27b3a', coronaColor: '#e27b3a',
+    radius: [0.88, 0.98], limb: [0.84, 0.98], corona: 0.56, grain: 0.22, spotCount: [1, 3],
+    spotRadius: 0.14, spotDarkness: 0.51 },
+  { spectralClass: 'M', coreColor: '#ffaf86', midColor: '#ed694e', limbColor: '#c9412d', coronaColor: '#c9412d',
+    radius: [0.76, 0.87], limb: [0.99, 1.15], corona: 0.42, grain: 0.26, spotCount: [2, 4],
+    spotRadius: 0.18, spotDarkness: 0.70 },
+];
+
+// Apparent magnitude biases the palette for this visual model. Temperature can guide it when supplied.
+export function deriveStarProfile(target) {
+  const identity = String(target?.tic ?? target?.slug ?? target?.name ?? 'host');
+  let seed = 2166136261;
+  for (let i = 0; i < identity.length; i++) seed = Math.imul(seed ^ identity.charCodeAt(i), 16777619);
+  const random = seededRandom(seed);
+  const choice = random();
+  const temperature = [target?.teff_k, target?.teff, target?.effective_temperature]
+    .find(value => Number.isFinite(value) && value > 0);
+  let index;
+  if (temperature !== undefined) {
+    index = [6400, 5200, 3900].filter(boundary => temperature < boundary).length;
+  } else if (Number.isFinite(target?.tmag)) {
+    const magnitude = target.tmag + mix(-0.8, 0.8, choice);
+    index = [8.5, 10.5, 12.5].filter(boundary => magnitude >= boundary).length;
+  } else {
+    index = Math.floor(choice * STAR_MODELS.length);
+  }
+  const { spectralClass, coreColor, midColor, limbColor, coronaColor, radius, limb, corona, grain,
+    spotCount, spotRadius, spotDarkness } = STAR_MODELS[index];
+  const radiusScale = mix(...radius, random());
+  const limbPower = mix(...limb, random());
+  const coronaIntensity = corona * mix(0.86, 1.14, random());
+  const granulation = { frequency: mix(22, 36, random()), contrast: grain * mix(0.86, 1.14, random()) };
+  const rotationSpeed = mix(0.13, 0.24, random());
+  const count = Math.floor(mix(spotCount[0], spotCount[1] + 1, random()));
+  const firstLongitude = mix(-0.62, 0.62, random());
+  const spots = Array.from({ length: count }, (_, i) => ({
+    lat: mix(-0.68, 0.68, random()),
+    lon: wrap(firstLongitude + i * 2.4 + mix(-0.2, 0.2, random()) + Math.PI) - Math.PI,
+    radius: spotRadius * mix(0.78, 1.22, random()),
+    darkness: spotDarkness * mix(0.83, 1.17, random()),
+  }));
+  return { spectralClass, radiusScale, coreColor, midColor, limbColor, coronaColor, limbPower,
+    coronaIntensity, granulation, spots, rotationSpeed };
+}
+
+const STAR_TINT_COUNT = 17;
+function stellarInkRamp({ coreColor, midColor, limbColor }) {
+  const rgb = hex => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+  const [limb, mid, core] = [limbColor, midColor, coreColor].map(rgb);
+  return Array.from({ length: STAR_TINT_COUNT }, (_, index) => {
+    const light = 2 * index / (STAR_TINT_COUNT - 1);
+    if (light === 0) return limbColor;
+    if (light === 1) return midColor;
+    if (light === 2) return coreColor;
+    const channels = light < 1 ? limb.map((value, i) => mix(value, mid[i], light)) :
+      mid.map((value, i) => mix(value, core[i], light - 1));
+    return `rgb(${channels.map(Math.round).join(', ')})`;
+  });
+}
+
+const STELLAR_INKS = new Map(STAR_MODELS.map(model => [model.spectralClass, stellarInkRamp(model)]));
+const STELLAR_EDGE_LIGHT = 0.23;
+const STELLAR_LIMB_RANGE = 0.69;
+
+function stellarTint(light) {
+  return Math.round(unit((light - 0.42) / 0.49) * (STAR_TINT_COUNT - 1));
+}
+
 function ringOrientation(yaw, tilt) {
   const inclination = clamp(tilt, -1.2, 1.2);
   const roll = -0.22 + 0.15 * Math.sin(yaw);
@@ -1147,22 +1224,38 @@ function limbIntensity(mu) {
   return 1 - 0.35 * edge - 0.25 * edge * edge;
 }
 
-function hostStar(yaw, tilt) {
+function hostStar(star, yaw, tilt, time) {
   const cosTilt = Math.cos(tilt);
   const sinTilt = Math.sin(tilt);
+  const cosYaw = Math.cos(yaw);
+  const sinYaw = Math.sin(yaw);
+  const { frequency, contrast } = star.granulation;
+  const shimmer = time * 0.85;
+  const spots = star.spots.map(({ lat, lon, radius, darkness }) => ({
+    x: Math.cos(lat) * Math.sin(lon), y: Math.sin(lat), z: Math.cos(lat) * Math.cos(lon),
+    edge: Math.cos(radius), core: Math.cos(radius * 0.52), darkness,
+  }));
   return (x, y) => {
     const r2 = x * x + y * y;
     if (r2 > 1) return 0;
     const mu = Math.sqrt(1 - r2);
-    const latitude = Math.asin(clamp(y * cosTilt + mu * sinTilt, -1, 1));
-    const longitude = Math.atan2(x, mu * cosTilt - y * sinTilt) + yaw;
-    const grain = 0.92 + 0.046 * Math.sin(latitude * 70 + longitude * 33) *
-      Math.cos(latitude * 44 - longitude * 61) + 0.032 * Math.sin(latitude * 20 - longitude * 16);
-    return unit(limbIntensity(mu) * grain + 0.09 * (1 - mu) ** 6);
+    const axisY = y * cosTilt + mu * sinTilt;
+    const tiltedZ = mu * cosTilt - y * sinTilt;
+    const axisX = x * cosYaw + tiltedZ * sinYaw;
+    const axisZ = tiltedZ * cosYaw - x * sinYaw;
+    const grain = 0.60 * Math.sin(frequency * (axisX + 0.8 * axisY + 0.35 * axisZ) + shimmer) *
+      Math.cos(frequency * (axisZ - 0.6 * axisX + 0.9 * axisY) - shimmer * 0.73) +
+      0.40 * Math.sin(frequency * (0.43 * axisX - 0.71 * axisY + 0.79 * axisZ) - shimmer * 0.42);
+    let light = (STELLAR_EDGE_LIGHT + STELLAR_LIMB_RANGE * mu ** star.limbPower) * (1 + contrast * grain);
+    for (const spot of spots) {
+      const projection = axisX * spot.x + axisY * spot.y + axisZ * spot.z;
+      light *= 1 - spot.darkness * smooth((projection - spot.edge) / (spot.core - spot.edge));
+    }
+    return unit(light);
   };
 }
 
-function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode, glyphOverlay = true) {
+function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode, stellarInks) {
   const reach = radius * extent;
   const transform = ctx.getTransform?.();
   const sx = Math.abs(transform?.a) || 1;
@@ -1198,7 +1291,7 @@ function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode, glyphOve
     scan(cell, (shade, col, row) => {
       const light = shade > 2 ? shade - 2 : Math.abs(shade);
       if (light * 64 <= BAYER[row & 7][col & 7] + 0.5) return;
-      const color = mode === 'stipple' || light > 0.69 ? colors.ink :
+      const color = stellarInks ? stellarInks[stellarTint(light)] : mode === 'stipple' || light > 0.69 ? colors.ink :
         shade > 2 ? colors.cyan : shade < 0 ? colors.muted : colors.amber;
       shadeWith(color);
       const left = snapX(col * cell);
@@ -1207,7 +1300,7 @@ function paintShader(ctx, colors, cx, cy, radius, extent, sample, mode, glyphOve
     });
   }
 
-  if (mode !== 'stipple' && glyphOverlay) {
+  if (mode !== 'stipple' && !stellarInks) {
     const overlay = mode === 'hybrid';
     const cell = Math.max(overlay ? 7 : 6, Math.ceil(2 * reach / 168));
     ctx.font = `${cell + 2}px ${colors.font}`;
@@ -1383,13 +1476,39 @@ function paintLightCurve(ctx, width, height, top, colors, geometry, phase, raste
   if (left > 10) label(ctx, colors, '1.000', 7, baseline, 9, colors.muted);
 }
 
-function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw, tilt, raster) {
+function transitDiskRadius(width, upper, star) {
+  return Math.min(upper * 0.42, width * 0.255) * star.radiusScale;
+}
+
+function paintStellarCorona(ctx, cx, cy, radius, star) {
+  const reach = radius * (1.10 + 0.34 * star.coronaIntensity);
+  const gradient = ctx.createRadialGradient?.(cx, cy, radius, cx, cy, reach);
+  if (!gradient?.addColorStop) return;
+  gradient.addColorStop(0, `${star.coronaColor}55`);
+  gradient.addColorStop(0.38, `${star.coronaColor}1d`);
+  gradient.addColorStop(1, `${star.coronaColor}00`);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * star.coronaIntensity;
+  ctx.fillStyle = gradient;
+  circle(ctx, cx, cy, reach, true);
+  ctx.globalAlpha = alpha;
+}
+
+function paintTransitStar(ctx, width, height, colors, mode, { geometry, star, phase, yaw, tilt }, time, raster) {
   const upper = height * 0.68;
   const cx = width / 2;
-  const cy = upper * 0.48;
-  const radius = Math.min(upper * 0.42, width * 0.255);
-  const stellarSurface = hostStar(yaw, tilt);
-  if (mode !== 'ascii') paintShader(ctx, colors, cx, cy, radius, 1, stellarSurface, mode, false);
+  const cy = upper * 0.49;
+  const radius = transitDiskRadius(width, upper, star);
+  const stellarSurface = hostStar(star, yaw, tilt, time);
+  const stellarInks = STELLAR_INKS.get(star.spectralClass);
+  ctx.save?.();
+  if (ctx.beginPath && ctx.rect && ctx.clip) {
+    ctx.beginPath();
+    ctx.rect(0, 0, width, upper);
+    ctx.clip();
+  }
+  paintStellarCorona(ctx, cx, cy, radius, star);
+  if (mode !== 'ascii') paintShader(ctx, colors, cx, cy, radius, 1, stellarSurface, mode, stellarInks);
   const orbitY = cy + radius * TRANSIT_IMPACT;
   const orbitX = cx + radius * (phase * 2 - 1) * geometry.extent;
   const chord = Math.min(radius * geometry.extent, width / 2 - 3);
@@ -1412,13 +1531,8 @@ function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw
     raster.sample((x, y) => {
       const sx = (x - cx) / radius;
       const sy = (y - cy) / radius;
-      const distance = Math.hypot(sx, sy);
-      if (distance <= 1) {
-        const light = stellarSurface(sx, sy);
-        raster.write(x, y, 1, light, light > 0.74 ? 2 : 0);
-      } else if (distance <= 1.065) {
-        raster.write(x, y, 0, 0.55 * (1.065 - distance) / 0.065, 1);
-      }
+      const light = stellarSurface(sx, sy);
+      if (light > 0) raster.write(x, y, 1, light, stellarTint(light));
       if (geometry.measured) {
         const planetX = x - orbitX;
         const planetY = y - orbitY;
@@ -1426,14 +1540,15 @@ function paintTransitStar(ctx, width, height, colors, mode, geometry, phase, yaw
         if (distance < planetRadius) raster.write(x, y, 3, 0, 0);
         else if (distance < planetRadius + rimWidth) {
           const lit = unit(0.5 - (planetX + planetY) / (distance * 3));
-          raster.write(x, y, 2, (1 - (distance - planetRadius) / rimWidth) * (0.25 + lit * 0.5), 1);
+          raster.write(x, y, 2, (1 - (distance - planetRadius) / rimWidth) * (0.25 + lit * 0.5), STAR_TINT_COUNT);
         }
       }
     });
     ctx.globalAlpha = alpha * (mode === 'hybrid' ? 0.62 : 1);
-    raster.paint(ctx, colors, [colors.amber, colors.cyan, colors.ink], { blocks: true });
+    raster.paint(ctx, colors, [...stellarInks, colors.cyan], { blocks: true });
     ctx.globalAlpha = alpha;
   }
+  ctx.restore?.();
   paintLightCurve(ctx, width, height, upper, colors, geometry, phase, raster, mode);
 }
 
@@ -1443,6 +1558,7 @@ export function createTransitFSM() {
   let renderMode = 'hybrid';
   let target = null;
   let geometry = null;
+  let star = null;
   let previous = null;
   let phase = 0;
   let morph = 1;
@@ -1455,7 +1571,7 @@ export function createTransitFSM() {
   return {
     getState() {
       const state = !target ? 'IDLE_RINGED_ORBIT' : morph < 1 ? 'TARGET_MORPH' : transitState(phase, geometry);
-      return { state, renderMode, phase, morph, yaw: orbit.yaw, tilt: orbit.tilt,
+      return { state, renderMode, phase, morph, yaw: orbit.yaw, tilt: orbit.tilt, star,
         fluxNorm: geometry ? transitFlux(phase, geometry) : 1 };
     },
     setRenderMode,
@@ -1465,20 +1581,18 @@ export function createTransitFSM() {
     pointerUp: orbit.pointerUp,
     setTarget(next) {
       next ??= null;
-      if (targetKey(next) === targetKey(target)) {
-        target = next;
-        if (next) geometry = transitGeometry(next);
-        return;
-      }
-      previous = next ? { geometry, phase, yaw: orbit.yaw, tilt: orbit.tilt } : null;
+      const changed = targetKey(next) !== targetKey(target);
+      if (changed) previous = next ? { geometry, star, phase, yaw: orbit.yaw, tilt: orbit.tilt } : null;
       target = next;
       geometry = next ? transitGeometry(next) : null;
+      star = next ? deriveStarProfile(next) : null;
+      if (!changed) return;
       phase = geometry?.ingress ?? 0;
       morph = next ? 0 : 1;
     },
     step(dt, reduced = false) {
       dt = seconds(dt);
-      orbit.step(dt, target ? 0.29 : 0.42, reduced);
+      orbit.step(dt, star?.rotationSpeed ?? 0.42, reduced);
       if (reduced) {
         morph = 1;
         phase = target ? 0.5 : 0;
@@ -1505,23 +1619,23 @@ export function createTransitFSM() {
         return;
       }
       const shown = geometry ?? (preview ? transitGeometry(preview) : null);
+      const shownStar = star ?? (preview ? deriveStarProfile(preview) : null);
       const starScene = shown && !previous;
       const plotHeight = starScene ? height * 0.68 : height;
       drawStars(ctx, width, plotHeight, colors, PLANET_STARS, time, {
-        cx: width / 2, cy: plotHeight * (starScene ? 0.48 : 0.49),
-        radius: starScene ? Math.min(plotHeight * 0.42, width * 0.255) : Math.min(width * 0.218, height * 0.35),
+        cx: width / 2, cy: plotHeight * 0.49,
+        radius: starScene ? transitDiskRadius(width, plotHeight, shownStar) : Math.min(width * 0.218, height * 0.35),
         drift: time * -0.0015 - Math.sin(orbit.yaw) * 0.009, dots: renderMode === 'stipple',
       });
       function scene(data, alpha) {
         if (alpha <= 0) return;
         ctx.globalAlpha = alpha;
-        if (data.geometry) paintTransitStar(ctx, width, height, colors, renderMode,
-          data.geometry, data.phase, data.yaw, data.tilt, glyphRaster);
+        if (data.geometry) paintTransitStar(ctx, width, height, colors, renderMode, data, time, glyphRaster);
         else paintIdlePlanet(ctx, width, height, colors, renderMode, data.yaw, data.tilt);
       }
       const fade = smooth(morph);
       if (previous) scene(previous, 1 - fade);
-      scene({ geometry: shown, phase: geometry ? phase : 0.5, yaw: orbit.yaw, tilt: orbit.tilt }, fade);
+      scene({ geometry: shown, star: shownStar, phase: geometry ? phase : 0.5, yaw: orbit.yaw, tilt: orbit.tilt }, fade);
       ctx.restore?.();
     },
   };

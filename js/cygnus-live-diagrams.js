@@ -798,6 +798,7 @@ function createInspector(view) {
   const source = node('p', {class: 'cl-target-source', hidden: ''});
   const summaryNote = node('p', {class: 'cl-summary-note', hidden: ''});
   const caption = node('p', {class: 'cl-caption'});
+  const starModel = node('p', {class: 'cl-caption', hidden: ''});
   const measurements = node('dl', {class: 'cl-measurements'});
   const fields = ['Transit depth', 'Event time', 'Coordinates', 'Original tier', 'Disposition', 'Archive', 'Tmag', 'Period'];
   const values = fields.map(field => {
@@ -820,7 +821,7 @@ function createInspector(view) {
   head.append(tools);
   well.append(plate, summaryNote);
   const readout = node('div', {class: 'cl-inspector-readout'});
-  readout.append(source, title, batch, measurements, caption);
+  readout.append(source, title, batch, measurements, caption, starModel);
   el.append(well, readout);
   bindCanvasPointer(plate, well, fsm, view);
   el.addEventListener('keydown', event => {
@@ -844,6 +845,9 @@ function createInspector(view) {
     plate.hidden = Boolean(target?.summary);
     mode.disabled = plate.hidden;
     fsm.setTarget(target?.summary ? null : target ?? null);
+    const {star} = fsm.getState();
+    starModel.hidden = !star;
+    starModel.textContent = star ? `Visual star model · ${star.spectralClass}-type` : '';
     if (!target) {
       caption.textContent = 'NO TARGET';
       return;
