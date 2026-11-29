@@ -845,9 +845,12 @@ function createInspector(view) {
     plate.hidden = Boolean(target?.summary);
     mode.disabled = plate.hidden;
     fsm.setTarget(target?.summary ? null : target ?? null);
-    const {star} = fsm.getState();
+    const {star, certainty} = fsm.getState();
     starModel.hidden = !star;
-    starModel.textContent = star ? `Visual star model · ${star.spectralClass}-type` : '';
+    const modelLabel = certainty?.state === 'null' ? certainty.status :
+      certainty?.showCompanion ? certainty.label : 'No companion modeled';
+    starModel.textContent = star ? `Visual star model · ${star.spectralClass}-type · ${modelLabel}` : '';
+    caption.hidden = Boolean(certainty && !certainty.showCompanion);
     if (!target) {
       caption.textContent = 'NO TARGET';
       return;
