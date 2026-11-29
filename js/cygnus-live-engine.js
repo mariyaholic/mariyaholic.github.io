@@ -408,8 +408,18 @@ export function createLiveEngine({
     const recorded = usingHistory ? history.get(activeRun) : null;
     const current = frames[frameIndex];
     const bufferPosition = frameIndex >= 0 ? frameIndex + 1 : 0;
-    const currentSeq = Number.isSafeInteger(current?.seq) ? current.seq : bufferPosition;
-    const totalFrames = Math.max(runSeqByRun.get(activeRun) ?? 0, currentSeq, frames.length);
+    const rawSeq = runSeqByRun.get(activeRun) ?? 0;
+    const currentRawSeq = Number.isSafeInteger(current?.seq) ? current.seq : 0;
+    // live_stream serve stamps seq with Unix epoch ms so restarts stay monotonic; never display timestamps as counts.
+    const isEpochSeq = rawSeq >= 1_000_000_000 || currentRawSeq >= 1_000_000_000;
+    const liveBatches = Math.max(
+      Number.isSafeInteger(current?.n_batches) ? current.n_batches : 0,
+      liveCatalogs.get(activeRun)?.liveBatchCatalog.size ?? 0,
+    );
+    const currentSeq = isEpochSeq ? bufferPosition : (currentRawSeq || bufferPosition);
+    const totalFrames = isEpochSeq
+      ? Math.max(liveBatches, frames.length)
+      : Math.max(rawSeq, currentSeq, frames.length);
     const runStats = recorded ? {
       frameSeq: bufferPosition,
       totalFrames: frames.length,
@@ -421,7 +431,7 @@ export function createLiveEngine({
       frameSeq: cursorMode === 'LIVE' ? totalFrames : currentSeq,
       totalFrames,
       bufferedFrames: frames.length,
-      verifiedTotal: Math.max(totalFrames, stats.accepted),
+      verifiedTotal: isEpochSeq ? Math.max(liveBatches, stats.accepted) : Math.max(totalFrames, stats.accepted),
       sessionVerified: stats.accepted,
       dropped: stats.droppedInvalidSig + stats.droppedSchema + stats.droppedReplay +
         stats.droppedOverflow + stats.droppedStale,

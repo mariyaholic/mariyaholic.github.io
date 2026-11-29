@@ -461,12 +461,17 @@ function skyReticle(ctx, colors, point, width, cx, cy, time, strength, showTag =
   ctx.globalAlpha = 1;
 }
 
+const ASTROLABE_MIN_ZOOM = 1;
+const ASTROLABE_MAX_ZOOM = 4.5;
+
 export function createAstrolabeFSM() {
   const reticleRaster = createGlyphRaster();
   const orbit = createOrbit(0, -1.35, 1.35, 0.008);
   const blend = spring();
   const lock = spring();
+  const zoom = spring(1);
   let mode = 'polar';
+  let goalZoom = 1;
   let locked = null;
   let time = 0;
   let sweepTravel = 0;
@@ -488,11 +493,12 @@ export function createAstrolabeFSM() {
     else if (blend.value !== goal()) state = 'TRANSITIONING';
     else if (locked != null) state = 'LOCKED_ON';
     return { state, viewMode: mode, yaw: orbit.yaw, pitch: pitch(), vx: orbit.vx, vy: orbit.vy,
-      sweepRad: wrap(sweepTravel), sweepRate, progress };
+      zoom: zoom.value, goalZoom, sweepRad: wrap(sweepTravel), sweepRate, progress };
   }
 
   function projection() {
-    const { cx, cy, radius } = geometry;
+    const { cx, cy, baseRadius } = geometry;
+    const radius = baseRadius * clamp(zoom.value, ASTROLABE_MIN_ZOOM, ASTROLABE_MAX_ZOOM);
     return skyProjector(cx, cy, radius, unit(blend.value), orbit.yaw, pitch());
   }
 
@@ -506,6 +512,35 @@ export function createAstrolabeFSM() {
     if (next === 'polar' || next === 'globe') mode = next;
   }
 
+  function setZoom(next) {
+    if (!Number.isFinite(next)) return;
+    goalZoom = clamp(next, ASTROLABE_MIN_ZOOM, ASTROLABE_MAX_ZOOM);
+    if (staticMode) {
+      zoom.value = goalZoom;
+      zoom.velocity = 0;
+    }
+    projected = null;
+  }
+
+  function zoomBy(factor) {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    setZoom(goalZoom * factor);
+  }
+
+  function resetView() {
+    goalZoom = 1;
+    orbit.yaw = 0;
+    orbit.tilt = 0;
+    orbit.vx = 0;
+    orbit.vy = 0;
+    orbit.pointer = null;
+    if (staticMode) {
+      zoom.value = 1;
+      zoom.velocity = 0;
+    }
+    projected = null;
+  }
+
   return {
     getState,
     setTelemetry({ targetsPerSec = FALLBACK_TARGETS_PER_SEC, progress: nextProgress = 0,
@@ -516,6 +551,9 @@ export function createAstrolabeFSM() {
     },
     setViewMode,
     toggleViewMode: () => setViewMode(mode === 'polar' ? 'globe' : 'polar'),
+    setZoom,
+    zoomBy,
+    resetView,
     pointerDown(x, y) { orbit.pointerDown(x, y); },
     pointerMove(x, y) {
       orbit.pointerMove(x, y);
@@ -535,6 +573,7 @@ export function createAstrolabeFSM() {
       staticMode = reduced;
       ease(blend, goal(), dt, 11, reduced);
       ease(lock, locked == null ? 0 : 1, dt, 15, reduced);
+      ease(zoom, goalZoom, dt, 14, reduced);
       orbit.step(dt, 0.15 * blend.value, reduced);
       if (reduced) burst = 0;
       else {
@@ -573,15 +612,17 @@ export function createAstrolabeFSM() {
       colors = palette(colors);
       const cx = width / 2;
       const cy = height / 2;
-      const radius = Math.min(cx, cy) * 0.79 - 5;
+      const baseRadius = Math.min(cx, cy) * 0.79 - 5;
       startPlate(ctx, width, height, colors, transparent);
-      if (radius < 8) {
+      if (baseRadius < 8) {
         geometry = null;
         projected = null;
         ctx.restore?.();
         return;
       }
-      geometry = { cx, cy, radius };
+      const scale = clamp(zoom.value, ASTROLABE_MIN_ZOOM, ASTROLABE_MAX_ZOOM);
+      const radius = baseRadius * scale;
+      geometry = { cx, cy, radius, baseRadius };
       targets = Array.isArray(nextTargets) ? nextTargets : [];
       const project = projection();
       projected = projectTargets(project);
@@ -592,7 +633,7 @@ export function createAstrolabeFSM() {
       skySweep(ctx, colors, cx, cy, radius, bearing);
       skyGrid(ctx, colors, project, cx, cy, radius, bearing,
         Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * (1 - unit(blend.value)));
-      paintAstrolabeTicks(ctx, colors, reticleRaster, project, cx, cy, radius, unit(blend.value));
+      paintAstrolabeTicks(ctx, colors, reticleRaster, project, cx, cy, radius, unit(blend.value), width, height);
       if (blend.value > 0.05) {
         const beam = RA_WIRES[0].map(([, dec]) => [sweep, dec]);
         skyWire(ctx, colors, project, beam, colors.mint, false);
@@ -648,7 +689,7 @@ export function createAstrolabeFSM() {
         if (tagWidth < width - 8) label(ctx, colors, wTag, tx, Math.max(9, wp.y - 8), 9, color, align);
       }
       ctx.globalAlpha = 1;
-      skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst);
+      skyConduit(ctx, colors, width, height, cx, cy, baseRadius, progress, burst);
       if (frameLabel) label(ctx, colors, frameLabel, 7, 10, 9, colors.muted);
       if (lockPoint) {
         const strength = staticMode || !matchesTarget(lockPoint.target, locked) ? 1 : Math.max(0.35, unit(lock.value));
@@ -752,8 +793,13 @@ function createGlyphRaster() {
   };
 }
 
-function paintAstrolabeTicks(ctx, colors, raster, project, cx, cy, radius, blend) {
-  raster.reset(cx - radius - 11, cy - radius - 11, (radius + 11) * 2, (radius + 11) * 2);
+function paintAstrolabeTicks(ctx, colors, raster, project, cx, cy, radius, blend, width, height) {
+  const x0 = Math.max(0, cx - radius - 11);
+  const y0 = Math.max(0, cy - radius - 11);
+  const x1 = Math.min(width, cx + radius + 11);
+  const y1 = Math.min(height, cy + radius + 11);
+  if (x1 <= x0 || y1 <= y0) return;
+  raster.reset(x0, y0, x1 - x0, y1 - y0);
   for (let tick = 0; tick < 72; tick++) {
     const ra = tick * TAU / 72;
     const { x, y } = polarPoint(cx, cy, ra, radius + 4);

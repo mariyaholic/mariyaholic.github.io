@@ -385,6 +385,58 @@ body.cl-page .skip:focus {
   white-space: nowrap;
 }
 .cl-panel-tools button, .cl-step button { min-width: 2rem; font-size: .6875rem; }
+.cl-sky-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.cl-console .cl-sky-mode-switch {
+  border-color: var(--cl-cyan);
+  box-shadow: 0 0 0 1px rgba(108, 205, 220, .2);
+}
+.cl-console .cl-sky-mode-switch button {
+  padding: .34rem .62rem .28rem;
+  color: var(--cl-ink);
+  opacity: .72;
+  white-space: nowrap;
+}
+.cl-console .cl-sky-mode-switch button:hover {
+  opacity: 1;
+  color: var(--cl-cyan);
+  background: rgba(108, 205, 220, .12);
+}
+.cl-console .cl-sky-mode-switch button[aria-pressed="true"] {
+  opacity: 1;
+  color: var(--cl-bg);
+  background: var(--cl-cyan);
+  border-top-color: var(--cl-ink);
+}
+.cl-console .cl-sky-mode-switch[data-view="globe"] button[aria-pressed="true"] {
+  background: var(--cl-mint);
+}
+.cl-sky-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.cl-console .cl-sky-zoom button {
+  min-width: 1.75rem;
+  padding: .25rem .45rem;
+  font-weight: 600;
+}
+.cl-console .cl-sky-zoom .cl-sky-reset {
+  min-width: auto;
+  padding-inline: .55rem;
+  letter-spacing: .08em;
+  color: var(--cl-amber);
+  border-color: rgba(232, 162, 59, .45);
+}
+.cl-console .cl-sky-zoom .cl-sky-reset:hover:not(:disabled) {
+  color: var(--cl-bg);
+  background: var(--cl-amber);
+  border-color: var(--cl-amber);
+}
 .cl-tier-filters {
   display: flex;
   flex-wrap: wrap;
