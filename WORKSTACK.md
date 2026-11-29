@@ -2,15 +2,15 @@
 
 ## Open
 
-- Cygnus Live auto-promote and live batch punch fix (`fix/live-batches-and-autopromote`): Vendored updated `js/cygnus-live-diagrams.js` so full observatory auto-promotes from `v6` history to `LIVE` on first verified SSE frame and punches live batch counts in `Tabula Stellarum`.
+- Cygnus Live UI polish (`fix/live-ui-radar-punchcard-bus`): Vendored updated `js/cygnus-live-diagrams.js`, `js/cygnus-live-anim.js`, and `css/cygnus-live.css` fixing Colab shard headers (`C1`, `C2`), unmarked punch-card cells, live radar dots + active worker beacons, partial-scroll jitter (`overflow-anchor: none` + sticky batch headers), and `Ductus Sidereus` clarity.
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-diagrams.js` (full-mode live auto-promote + batch-count punch cells + real batch numbers) and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
-Next: Merge `fix/live-batches-and-autopromote` to `main` and verify live updates on `mariyaholic.github.io/cygnus-live.html`.
-Files: js/cygnus-live-diagrams.js, data/live-history/VENDOR.sha256, WORKSTACK.md
+Done: Vendored updated `js/cygnus-live-diagrams.js`, `js/cygnus-live-anim.js`, and `css/cygnus-live.css` fixing shard numbering (`C1`/`C2`), partial named batch punch-card fill, live radar target visibility + pulsing worker beacons, partial-scroll jitter, and `Ductus Sidereus` subtitles/tooltips/target details, and refreshed `data/live-history/VENDOR.sha256` (50/50 OK).
+Next: Squash-merge GitLab MR !4 (`fix/live-ui-radar-punchcard-bus`) into `main` so GitLab Pages republishes `cygnus-live.html`.
+Files: js/cygnus-live-diagrams.js, js/cygnus-live-anim.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
 Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (50/50); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
