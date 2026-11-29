@@ -108,6 +108,63 @@
       "musicxml": "andromeda-chained-void.musicxml"
     },
     {
+      "id": "vega-northern-harp",
+      "group": "celestial_lore",
+      "title": "Vega, Harp of the Northern Summer",
+      "genre": "Solo Harp & Piano",
+      "mode": "A Lydian",
+      "bpm": 74,
+      "root_hz": 440.0,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "vega-northern-harp",
+      "midi": "vega-northern-harp.mid",
+      "musicxml": "vega-northern-harp.musicxml"
+    },
+    {
+      "id": "cassiopeia-circumpolar-crown",
+      "group": "celestial_lore",
+      "title": "Cassiopeia, Queen of the Circumpolar",
+      "genre": "Baroque Strings",
+      "mode": "B Dorian",
+      "bpm": 104,
+      "root_hz": 493.88,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.18921,
+        1.49831,
+        1.7818
+      ],
+      "base": "cassiopeia-circumpolar-crown",
+      "midi": "cassiopeia-circumpolar-crown.mid",
+      "musicxml": "cassiopeia-circumpolar-crown.musicxml"
+    },
+    {
+      "id": "orion-nebula-forge",
+      "group": "celestial_lore",
+      "title": "Orion, the Nebula Forge",
+      "genre": "Cosmic Ambient",
+      "mode": "E Lydian/Phrygian",
+      "bpm": 86,
+      "root_hz": 659.25,
+      "scale_ratios": [
+        1,
+        1.05946,
+        1.25992,
+        1.41421,
+        1.49831
+      ],
+      "base": "orion-nebula-forge",
+      "midi": "orion-nebula-forge.mid",
+      "musicxml": "orion-nebula-forge.musicxml"
+    },
+    {
       "id": "neon-endless-dreamer",
       "group": "frontier_deities",
       "title": "Neon, the Endless Dreamer",
@@ -182,6 +239,63 @@
       "base": "s1-veiled-deity",
       "midi": "s1-veiled-deity.mid",
       "musicxml": "s1-veiled-deity.musicxml"
+    },
+    {
+      "id": "sol-solar-loom",
+      "group": "frontier_deities",
+      "title": "Sol, Sovereign of the Solar Loom",
+      "genre": "Solar Synthwave",
+      "mode": "F# Lydian",
+      "bpm": 122,
+      "root_hz": 739.99,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "sol-solar-loom",
+      "midi": "sol-solar-loom.mid",
+      "musicxml": "sol-solar-loom.musicxml"
+    },
+    {
+      "id": "terra-silent-lattice",
+      "group": "frontier_deities",
+      "title": "Terra, Architect of the Silent Lattice",
+      "genre": "Glass Suspense",
+      "mode": "C Dorian",
+      "bpm": 68,
+      "root_hz": 523.25,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.18921,
+        1.49831,
+        1.7818
+      ],
+      "base": "terra-silent-lattice",
+      "midi": "terra-silent-lattice.mid",
+      "musicxml": "terra-silent-lattice.musicxml"
+    },
+    {
+      "id": "flash-glass-meridian",
+      "group": "frontier_deities",
+      "title": "Flash, Herald of the Glass Meridian",
+      "genre": "Kinetic Matrix",
+      "mode": "A Lydian",
+      "bpm": 132,
+      "root_hz": 440.0,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "base": "flash-glass-meridian",
+      "midi": "flash-glass-meridian.mid",
+      "musicxml": "flash-glass-meridian.musicxml"
     }
   ]
 }

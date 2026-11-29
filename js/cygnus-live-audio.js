@@ -420,7 +420,10 @@ export function createObservatoryAudio({
       request = null;
     }
     if (!enabled || !ctx || ctx.state !== 'running') {
-      if (loop && loop.trackId !== track.id) stopLoop(loop);
+      if (loop && loop.track.id !== track.id) {
+        releaseLoop(loop);
+        loop = null;
+      }
       notify();
       return true;
     }
@@ -433,7 +436,7 @@ export function createObservatoryAudio({
     applyMasterGain(0.35);
     startLoopIfReady();
     loadCatalog().then(() => {
-      if (enabled && ctx?.state === 'running' && activeTrack && (!loop || loop.trackId !== activeTrack.id) && !request) {
+      if (enabled && ctx?.state === 'running' && activeTrack && (!loop || loop.track.id !== activeTrack.id) && !request) {
         requestScore(activeTrack);
       }
     });

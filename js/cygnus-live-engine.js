@@ -466,30 +466,46 @@ export function createLiveEngine({
     );
     const seenBatches = new Map();
     for (const [run, record] of history) {
-      for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, entry);
+      for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
     }
     for (const [run, { liveBatchCatalog }] of liveCatalogs) {
-      for (const entry of liveBatchCatalog.values()) seenBatches.set(`${run}/${entry.cycle}`, entry);
+      for (const entry of liveBatchCatalog.values()) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
     }
     const day = { findings: 0, targets: 0, batches: 0 };
     const week = { findings: 0, targets: 0, batches: 0 };
-    for (const entry of seenBatches.values()) {
-      const finishedMs = utcMillis(entry?.finished_utc ?? '');
+    const historySeries = [];
+    for (const { run, entry } of seenBatches.values()) {
+      const { cycle, finished_utc: finishedUtc, elapsed_s: elapsedS, counts } = entry;
+      const finishedMs = utcMillis(finishedUtc);
       if (!Number.isFinite(finishedMs)) continue;
+      const targets = countScreened(counts);
+      const findings = countFindings(counts);
+      historySeries.push({
+        cycle, run, finishedUtc, finishedMs, elapsedS, targets, findings,
+        ratePerHr: elapsedS > 0 ? (findings / elapsedS) * 3600 : null,
+      });
       const ageMs = refMs - finishedMs;
       if (ageMs < -300_000) continue;
-      const f = countFindings(entry.counts);
-      const t = countScreened(entry.counts);
       if (ageMs <= 86_400_000) {
-        day.findings += f;
-        day.targets += t;
+        day.findings += findings;
+        day.targets += targets;
         day.batches += 1;
       }
       if (ageMs <= 7 * 86_400_000) {
-        week.findings += f;
-        week.targets += t;
+        week.findings += findings;
+        week.targets += targets;
         week.batches += 1;
       }
+    }
+    historySeries.sort((a, b) => a.finishedMs - b.finishedMs || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
+      a.cycle.localeCompare(b.cycle, 'en') || a.run.localeCompare(b.run, 'en'));
+    let cumulativeTargets = 0;
+    let cumulativeFindings = 0;
+    for (const point of historySeries) {
+      cumulativeTargets += point.targets;
+      cumulativeFindings += point.findings;
+      point.cumulativeTargets = cumulativeTargets;
+      point.cumulativeFindings = cumulativeFindings;
     }
     const project = { findings: 0, targets: 0, batches: 0, runs: runs.size };
     for (const [run, summary] of runs) {
@@ -509,6 +525,7 @@ export function createLiveEngine({
       day,
       week,
       project,
+      historySeries,
     };
     const catalog = liveCatalogs.get(activeRun);
     const batches = recorded?.batches ?? Array.from(catalog?.liveBatchCatalog.values() ?? []).sort((a, b) =>
