@@ -7,19 +7,23 @@ export const MAX_LIVE_RING = 512;
 
 const FRAME_SCHEMA = 'cygnus.live_frame/2';
 const SSE_SCHEMA = 'cygnus.live_frame/3';
+const TARGETS_SCHEMA = 'cygnus.live_targets/1';
+const MAX_TARGETS_BYTES = 2 * 1024 * 1024;
 const HISTORY_SCHEMA = 'cygnus.live_history/1';
 const CHUNK_SCHEMA = 'cygnus.live_history_chunk/1';
 const RUN = /^[a-zA-Z0-9_-]{1,32}$/;
-const CYCLE = /^[a-zA-Z0-9_.-]{1,48}$/;
-const EVENT_CYCLE = /^[a-zA-Z0-9_-]{1,48}$/;
+const CYCLE = /^[a-zA-Z0-9_-]{1,48}$/;
 const SLUG = /^[a-zA-Z0-9_.-]{1,128}$/;
+const TARGET_SLUG = /^[a-zA-Z0-9_-]{1,64}$/;
 const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const CYCLE_ORDER = new Intl.Collator('en', { numeric: true });
 const TIERS = new Set(['T0', 'T1', 'T2', 'T3', 'closed', 'incomplete']);
 const KINDS = new Set(['heartbeat', 'delta', 'batch_done']);
 const STAGES = new Set(['idle', 'fetch', 'screen', 'null', 't2_vet', 'deliver']);
 const SPEEDS = new Set([1, 5, 20, 60]);
 const PUBLIC_LABEL = /^(?:[\p{L}\p{N} _()+,−–·-]|(?<=\d)\.(?=\d))+$/u;
 const SENSITIVE_LABEL = /\b(?:localhost|stdout|stderr|traceback|password|credential|bearer)\b|(?:api[_ -]?key|private[_ -]?key|access[_ -]?token)|(?:gh[pousr]_|github_pat_|sk-|AKIA|ASIA)[A-Za-z0-9_-]{12,}|[0-9]+(?:\.[0-9]+){2,}/i;
+const PUBLIC_TARGET_SOURCE = /^https:\/\/(?:exofop\.ipac\.caltech\.edu\/tess\/target\.php\?id=[0-9]+|github\.com\/mariyaholic\/ad_astra\/blob\/(?:main|[0-9a-f]{7,40})\/reports\/[a-z0-9-]+\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:md|json))$/;
 const LONE_SURROGATE = /[\ud800-\udfff]/u;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -54,6 +58,7 @@ export function base64urlToBytes(value) {
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
+const validCycle = (value) => matches(value, CYCLE) && !SENSITIVE_LABEL.test(value);
 const integer = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   Number.isSafeInteger(value) && value >= min && value <= max;
 const text = (value, max) => typeof value === 'string' &&
@@ -71,11 +76,10 @@ function utcMillis(value) {
     ? ms : NaN;
 }
 
-function sanitizeCounts(value, keys) {
+function sanitizeCounts(value) {
   if (!isRecord(value)) return null;
   const entries = Object.entries(value);
-  if (!entries.every(([key, count]) => integer(count) &&
-    (keys ? keys.has(key) : text(key, 64)))) return null;
+  if (!entries.every(([key, count]) => TIERS.has(key) && integer(count))) return null;
   return Object.fromEntries(entries);
 }
 
@@ -97,7 +101,7 @@ function sanitizeBatch(value) {
   if (!isRecord(value)) return null;
   const { cycle, finished_utc, elapsed_s } = value;
   const counts = sanitizeCounts(value.counts);
-  if (!matches(cycle, CYCLE) || !Number.isFinite(utcMillis(finished_utc)) ||
+  if (!validCycle(cycle) || !Number.isFinite(utcMillis(finished_utc)) ||
       !Number.isFinite(elapsed_s) || elapsed_s < 0 || !counts) return null;
   return { cycle, finished_utc, elapsed_s, counts };
 }
@@ -106,20 +110,15 @@ function sanitizeWorkerEvent(value) {
   const worker = sanitizeWorker(value);
   if (!worker) return null;
   const { slug, tic, cycle, updated_utc } = value;
-  if (!nullable(slug, (id) => matches(id, /^[A-Za-z0-9_-]{1,64}$/) && !SENSITIVE_LABEL.test(id)) ||
-      !nullable(tic, (id) => integer(id, 1)) || !matches(cycle, EVENT_CYCLE) ||
-      SENSITIVE_LABEL.test(cycle) || !Number.isFinite(utcMillis(updated_utc))) return null;
+  if (!nullable(slug, (id) => matches(id, TARGET_SLUG) && !SENSITIVE_LABEL.test(id)) ||
+      !nullable(tic, (id) => integer(id, 1)) || !validCycle(cycle) ||
+      !Number.isFinite(utcMillis(updated_utc))) return null;
   return { ...worker, slug, tic, cycle, updated_utc };
 }
 
-function httpUrl(value) {
-  if (!text(value, 256) || !/^https?:\/\/[^/\\]/i.test(value)) return false;
-  try {
-    const url = new URL(value);
-    return !url.username && !url.password;
-  } catch {
-    return false;
-  }
+function publicTargetSource(value) {
+  return text(value, 256) && PUBLIC_TARGET_SOURCE.test(value) && !value.includes('..') &&
+    !SENSITIVE_LABEL.test(value.split('/reports/')[1]?.replaceAll('/', ' ') ?? '');
 }
 
 function sanitizeTarget(value) {
@@ -128,11 +127,11 @@ function sanitizeTarget(value) {
     slug, name, tic, batch, ra_deg, dec_deg, frame, epoch, tier, disposition,
     depth_ppm, depth_err_ppm, event_bjd, time_scale, tmag, period_days, loc, source_url,
   } = value;
-  if (!matches(slug, SLUG) || !label(name, 80) || !integer(tic, 1) ||
-      !matches(batch, CYCLE) || !ra(ra_deg) || !dec(dec_deg) ||
+  if (!matches(slug, TARGET_SLUG) || SENSITIVE_LABEL.test(slug) || !label(name, 80) || !integer(tic, 1) ||
+      !validCycle(batch) || !ra(ra_deg) || !dec(dec_deg) ||
       frame !== 'ICRS' || epoch !== 'J2015.5' || time_scale !== 'BJD_TDB' ||
-      !label(tier, 32) || !nullable(disposition, (item) => label(item, 64)) ||
-      !nullable(loc, (item) => label(item, 32)) || !nullable(source_url, httpUrl) ||
+      !TIERS.has(tier) || !nullable(disposition, (item) => label(item, 64)) ||
+      !nullable(loc, (item) => label(item, 32)) || !nullable(source_url, publicTargetSource) ||
       ![depth_ppm, depth_err_ppm, event_bjd, tmag, period_days].every(
         (item) => nullable(item, Number.isFinite),
       )) return null;
@@ -159,9 +158,9 @@ export function validateFrameBody(value, {
       !label(session, 40) || !label(host, 40) || !integer(processed_targets, 0, 100000) ||
       !integer(target_goal, 1, 100000) || !integer(n_batches, 0, 10000) ||
       !nullable(spoc_sectors, (count) => integer(count, 0, 500)) ||
-      (current_cycle !== '' && !matches(current_cycle, CYCLE))) return rejected('schema');
+      (current_cycle !== '' && !validCycle(current_cycle))) return rejected('schema');
 
-  const tier_totals = sanitizeCounts(value.tier_totals, TIERS);
+  const tier_totals = sanitizeCounts(value.tier_totals);
   const workers = sanitizeList(value.workers, 16, sanitizeWorker);
   const recent_batches = sanitizeList(value.recent_batches, 8, sanitizeBatch);
   const targets = Object.hasOwn(value, 'targets') ? sanitizeList(value.targets, 20, sanitizeTarget) : [];
@@ -289,7 +288,7 @@ async function readHistory(fetchFn, manifestUrl, signal) {
   for (const entry of manifest.runs) {
     if (!isRecord(entry)) throw new Error('Invalid history run');
     const { run, title, total_targets, recorded_targets, n_batches, chunks } = entry;
-    const tier_totals = sanitizeCounts(entry.tier_totals, TIERS);
+    const tier_totals = sanitizeCounts(entry.tier_totals);
     if (!matches(run, RUN) || history.has(run) || !text(title, 256) ||
         ![total_targets, recorded_targets, n_batches].every((count) => integer(count)) ||
         !tier_totals || !Array.isArray(chunks)) throw new Error('Invalid history run');
@@ -360,6 +359,11 @@ export function createLiveEngine({
   if (directUrl && (!['https:', 'http:'].includes(directUrl.protocol) || directUrl.username || directUrl.password)) {
     throw new TypeError('Invalid live stream URL');
   }
+  const targetsUrl = directUrl && new URL(directUrl.origin);
+  if (targetsUrl) {
+    const path = directUrl.pathname.replace(/\/events\/?$/, '/targets');
+    targetsUrl.pathname = path === directUrl.pathname ? '/targets' : path;
+  }
 
   let cursorMode = 'LIVE';
   let connState = 'CONNECTING';
@@ -367,9 +371,10 @@ export function createLiveEngine({
   let frameIndex = -1;
   let activeBatch = null;
   let activeTarget = null;
+  let activeTargetBatch = null;
   let selectedWorkerLane = null;
   let replaySpeed = 1;
-  let expectedIntervalS = 360;
+  let expectedIntervalS = directUrl ? 2 : 360;
   let lastVerifiedUtc = null;
   let historyLoaded = false;
 
@@ -379,6 +384,7 @@ export function createLiveEngine({
   };
   const listeners = new Set();
   const liveRing = [];
+  const liveCatalogs = new Map();
   const seqByRun = new Map();
   const pending = [];
   let frames = [];
@@ -395,6 +401,8 @@ export function createLiveEngine({
   let retryDelay = 2000;
   let lastAcceptedNtfyId = null;
   let lastAcceptedDirectId = null;
+  let lastCatalogAttempt = null;
+  const catalogLoads = new Map();
 
   function getState() {
     const recorded = usingHistory ? history.get(activeRun) : null;
@@ -460,8 +468,8 @@ export function createLiveEngine({
     for (const [run, record] of history) {
       for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, entry);
     }
-    for (const frame of liveRing) {
-      for (const entry of frame.recent_batches) seenBatches.set(`${frame.run}/${entry.cycle}`, entry);
+    for (const [run, { liveBatchCatalog }] of liveCatalogs) {
+      for (const entry of liveBatchCatalog.values()) seenBatches.set(`${run}/${entry.cycle}`, entry);
     }
     const day = { findings: 0, targets: 0, batches: 0 };
     const week = { findings: 0, targets: 0, batches: 0 };
@@ -502,34 +510,24 @@ export function createLiveEngine({
       week,
       project,
     };
-    let liveTargets = null;
-    if (!recorded && current) {
-      const activeCycles = new Set((current.recent_batches ?? []).map((entry) => entry.cycle));
-      if (current.current_cycle) activeCycles.add(current.current_cycle);
-      const merged = new Map();
-      const upto = Math.min(frameIndex, frames.length - 1);
-      for (let i = 0; i <= upto; i += 1) {
-        const frameTargets = frames[i]?.targets ?? [];
-        for (const t of frameTargets) {
-          if (activeCycles.has(t.batch)) merged.set(`${t.batch}/${t.slug}`, t);
-        }
-      }
-      for (const t of current.targets ?? []) {
-        merged.set(`${t.batch}/${t.slug}`, t);
-      }
-      liveTargets = [...merged.values()];
-    }
+    const catalog = liveCatalogs.get(activeRun);
+    const focusedBatch = cursorMode === 'PAUSED' ? activeBatch : null;
+    const batches = recorded?.batches ?? Array.from(catalog?.liveBatchCatalog.values() ?? []).sort((a, b) =>
+      Number(b.cycle === focusedBatch) - Number(a.cycle === focusedBatch) ||
+      a.finished_utc.localeCompare(b.finished_utc) || CYCLE_ORDER.compare(a.cycle, b.cycle));
+    const targets = recorded?.targets ?? Array.from(catalog?.liveTargetCatalog.values() ?? []);
     return structuredClone({
-      cursorMode, connState, activeRun, frameIndex, frameCount: frames.length, activeBatch,
-      activeTarget, selectedWorkerLane, replaySpeed,
+      cursorMode, connState, activeRun, usingHistory, frameIndex, frameCount: frames.length, activeBatch,
+      activeCycles: recorded ? [] : Array.from(catalog?.activeCycles.values() ?? []).sort(CYCLE_ORDER.compare),
+      activeTarget, activeTargetBatch, selectedWorkerLane, replaySpeed,
       activeUtc,
       processed: historyProcessed ?? current?.processed_targets ?? null,
       goal: current?.target_goal ?? recorded?.summary.total_targets ?? null,
       workers: current?.workers ?? [],
       recentEvents: current?.recent_events ?? [],
-      batches: recorded?.batches ?? current?.recent_batches ?? [],
+      batches,
       completedBatches: completedBatches ?? current?.recent_batches ?? [],
-      targets: recorded?.targets ?? liveTargets ?? [],
+      targets,
       tierTotals: historyTotals ?? recorded?.summary.tier_totals ?? current?.tier_totals ?? {},
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,
@@ -554,17 +552,43 @@ export function createLiveEngine({
     return liveRing.filter((frame) => frame.run === run);
   }
 
+  function findTarget(run, slug, batch, recorded = null) {
+    if (recorded) return recorded.targets.find((entry) => entry.slug === slug && (batch == null || entry.batch === batch));
+    const targets = liveCatalogs.get(run)?.liveTargetCatalog;
+    if (!targets) return;
+    if (batch != null) return targets.get(`${batch}/${slug}`);
+    for (const entry of targets.values()) {
+      if (entry.slug === slug) return entry;
+    }
+  }
+
+  function hasLiveBatch(run, cycle) {
+    const catalog = liveCatalogs.get(run);
+    return Boolean(catalog && (catalog.liveBatchCatalog.has(cycle) ||
+      Array.from(catalog.activeCycles.values()).includes(cycle) ||
+      Array.from(catalog.liveTargetCatalog.values()).some((target) => target.batch === cycle)));
+  }
+
+  function pinTarget(target) {
+    activeTarget = target?.slug ?? null;
+    activeTargetBatch = target?.batch ?? null;
+  }
+
   function seek(index) {
     frameIndex = frames.length ? Math.min(Math.max(index, 0), frames.length - 1) : -1;
     const current = frames[frameIndex];
     activeBatch = (usingHistory ? current?.cycle : current?.current_cycle) || null;
-    if (!usingHistory && !current?.targets.some(({ slug }) => slug === activeTarget)) activeTarget = null;
+    if (selectedWorkerLane !== null && !current?.workers?.some((worker) => worker.lane === selectedWorkerLane)) {
+      selectedWorkerLane = null;
+    }
+    const recorded = usingHistory ? history.get(activeRun) : null;
+    if (activeTarget && !findTarget(activeRun, activeTarget, activeTargetBatch, recorded)) pinTarget(null);
   }
 
   function followHead() {
     const head = liveRing.at(-1);
     const run = head?.run ?? null;
-    if (activeRun !== run || usingHistory) activeTarget = null;
+    if (activeRun !== run) pinTarget(null);
     activeRun = run;
     usingHistory = false;
     frames = framesForRun(run);
@@ -612,15 +636,16 @@ export function createLiveEngine({
   }
 
   function armStaleTimer(ageMs = 0) {
+    if (connState === 'STALE' && ageMs >= 2 * expectedIntervalS * 1000 && staleTimer !== null) return;
     stopStaleTimer();
     const remaining = 2 * expectedIntervalS * 1000 - ageMs;
-    if (remaining <= 0) {
+    const stale = () => {
       connState = 'STALE';
-      return;
-    }
-    staleTimer = setTimeoutFn(() => {
-      staleTimer = null;
-      connState = 'STALE';
+      staleTimer = setTimeoutFn(offline, Math.min(30000, 2 * expectedIntervalS * 1000));
+    };
+    if (remaining <= 0) stale();
+    else staleTimer = setTimeoutFn(() => {
+      stale();
       notify();
     }, remaining);
   }
@@ -636,6 +661,94 @@ export function createLiveEngine({
       JSON.stringify([next.tier_totals, next.workers, next.recent_batches, next.targets, next.recent_events ?? null]);
   }
 
+  function mergeLiveCatalog(run, batches, targets, version = null) {
+    if (!liveCatalogs.has(run)) {
+      liveCatalogs.set(run, {
+        liveBatchCatalog: new Map(), liveTargetCatalog: new Map(), versions: new Map(), activeCycles: new Map(),
+      });
+    }
+    const { liveBatchCatalog, liveTargetCatalog, versions } = liveCatalogs.get(run);
+    let changed = false;
+    const merge = (catalog, key, row) => {
+      const prior = versions.get(key);
+      if (version && (prior === null || (prior && (prior.utc > version.utc ||
+          (prior.utc === version.utc && prior.seq > version.seq))))) return;
+      versions.set(key, version);
+      if (version && JSON.stringify(catalog.get(key)) === JSON.stringify(row)) return;
+      catalog.set(key, row);
+      changed = true;
+    };
+    for (const batch of batches) merge(liveBatchCatalog, batch.cycle, batch);
+    for (const target of targets) merge(liveTargetCatalog, `${target.batch}/${target.slug}`, target);
+    return changed;
+  }
+
+  function noteActiveCycles(body) {
+    const {activeCycles, liveBatchCatalog} = liveCatalogs.get(body.run);
+    const cycles = new Set();
+    for (const worker of body.workers) {
+      const event = body.recent_events?.findLast((row) =>
+        row.lane === worker.lane && row.target === worker.target && row.stage === worker.stage);
+      if (event) cycles.add(event.cycle);
+    }
+    if (body.workers.length) cycles.add(body.current_cycle);
+    for (const cycle of cycles) {
+      if (!cycle || cycle === 'idle') continue;
+      const number = /-b(\d+)$/.exec(cycle)?.[1];
+      const shard = number === undefined ? 'other' : Math.floor(Number(number) / 100);
+      if (liveBatchCatalog.has(cycle)) {
+        if (activeCycles.get(shard) === cycle) activeCycles.delete(shard);
+      } else {
+        activeCycles.set(shard, cycle);
+      }
+    }
+  }
+
+  async function refreshTargetCatalog(body) {
+    const previous = lastCatalogAttempt;
+    if (previous?.run === body.run && body.n_batches <= previous.n_batches &&
+        body.processed_targets <= previous.processed_targets && nowFn() < previous.retryAt) return;
+    if (catalogLoads.size >= 2) return;
+    const attempt = {run: body.run, n_batches: body.n_batches, processed_targets: body.processed_targets, retryAt: Infinity};
+    lastCatalogAttempt = attempt;
+    const load = new AbortController();
+    const retry = () => {
+      if (lastCatalogAttempt === attempt) attempt.retryAt = nowFn() + 5000;
+    };
+    const timer = setTimeoutFn(() => {
+      catalogLoads.delete(load);
+      load.abort();
+      retry();
+    }, 15000);
+    catalogLoads.set(load, timer);
+    let success = false;
+    try {
+      const response = await fetchFn(targetsUrl.href, { signal: load.signal, cache: 'no-cache', redirect: 'error' });
+      if (!response.ok || load.signal.aborted) return;
+      if (Number(response.headers.get('Content-Length')) > MAX_TARGETS_BYTES) return;
+      const raw = await response.text();
+      if (load.signal.aborted || raw.length > MAX_TARGETS_BYTES ||
+          encoder.encode(raw).byteLength > MAX_TARGETS_BYTES) return;
+      const data = JSON.parse(raw);
+      const catalogUtc = utcMillis(data?.utc);
+      if (data?.schema !== TARGETS_SCHEMA || data.run !== body.run ||
+          !Number.isFinite(catalogUtc) || !Array.isArray(data.batches) ||
+          data.n_batches !== data.batches.length || !Array.isArray(data.targets)) return;
+      const batches = data.batches.map(sanitizeBatch).filter(Boolean);
+      const batchCycles = new Set(batches.map(batch => batch.cycle));
+      const existingBatches = liveCatalogs.get(body.run)?.liveBatchCatalog;
+      const targets = data.targets.map(sanitizeTarget).filter(target =>
+        target && (batchCycles.has(target.batch) || existingBatches?.has(target.batch)));
+      success = batchCycles.size >= body.n_batches;
+      if (mergeLiveCatalog(body.run, batches, targets, {utc: catalogUtc, seq: body.seq})) notify();
+    } catch {
+      // The stream remains available when the catalog request fails.
+    } finally {
+      if (catalogLoads.delete(load)) clearTimeoutFn(timer);
+      if (!success && !load.signal.aborted) retry();
+    }
+  }
+
   function accept(body, ntfyId, direct) {
     if (body.seq <= (seqByRun.get(body.run) ?? 0)) {
       stats.droppedReplay += 1;
@@ -647,13 +760,18 @@ export function createLiveEngine({
     expectedIntervalS = body.expected_interval_s;
     const signedAt = utcMillis(body.utc);
     lastVerifiedUtc = new Date(signedAt).toISOString();
-    retryDelay = 2000;
-    connState = 'FRESH';
-    armStaleTimer(Math.max(0, nowFn() - signedAt));
-    const latestForRun = liveRing.findLast((entry) => entry.run === body.run);
-    if (body.kind === 'heartbeat' && sameTelemetryState(latestForRun, body)) {
+    const age = Math.max(0, nowFn() - signedAt);
+    if (age < 2 * expectedIntervalS * 1000) {
+      retryDelay = 2000;
+      connState = 'FRESH';
+    }
+    armStaleTimer(age);
+    if (direct) void refreshTargetCatalog(body);
+    if (body.kind === 'heartbeat' && sameTelemetryState(liveRing.at(-1), body)) {
       return;
     }
+    mergeLiveCatalog(body.run, body.recent_batches, body.targets);
+    noteActiveCycles(body);
     liveRing.push(body);
     const evicted = liveRing.length > MAX_LIVE_RING ? liveRing.shift() : null;
     stats.accepted += 1;
@@ -715,6 +833,12 @@ export function createLiveEngine({
     source = null;
     pending.length = 0;
     connection?.close();
+    for (const [load, timer] of catalogLoads) {
+      clearTimeoutFn(timer);
+      load.abort();
+    }
+    catalogLoads.clear();
+    lastCatalogAttempt = null;
   }
 
   function offline() {
@@ -769,8 +893,8 @@ export function createLiveEngine({
     const nextFrames = recorded?.batches ?? framesForRun(run);
     if (!recorded && !nextFrames.length) return;
     hold();
+    if (activeRun !== run) pinTarget(null);
     activeRun = run;
-    activeTarget = null;
     usingHistory = Boolean(recorded);
     frames = nextFrames;
     seek(0);
@@ -816,21 +940,35 @@ export function createLiveEngine({
       }
     },
     selectRun,
+    findHistoryRun(slug, batch) {
+      for (const [run, record] of history) {
+        if (findTarget(run, slug, batch, record)) return run;
+      }
+      return null;
+    },
     selectLiveFrame(run, { batch, target, live }) {
       const candidates = framesForRun(run);
-      const matchesLink = (frame) => {
-        if (target) return frame.targets.some((entry) => entry.slug === target && (!batch || entry.batch === batch));
-        return !batch || frame.current_cycle === batch || frame.recent_batches.some((entry) => entry.cycle === batch);
-      };
-      const index = live ? candidates.findLastIndex(matchesLink) : candidates.findIndex(matchesLink);
-      if (index < 0) return false;
+      if (!candidates.length) return false;
+      const pinned = target ? findTarget(run, target, batch) : null;
+      if (target && !pinned) return false;
+      const cycle = batch ?? pinned?.batch;
+      const batchIndex = candidates.findIndex((frame) => !cycle || frame.current_cycle === cycle ||
+        frame.recent_batches.some((entry) => entry.cycle === cycle));
+      if (batchIndex < 0 && !pinned && !hasLiveBatch(run, cycle)) return false;
+      const targetIndex = pinned ? candidates.findIndex((frame) => frame.targets.some(
+        (entry) => entry.batch === pinned.batch && entry.slug === pinned.slug)) : -1;
+      let index = candidates.length - 1;
+      if (!live) {
+        if (targetIndex >= 0) index = targetIndex;
+        else if (!pinned && batchIndex >= 0) index = batchIndex;
+      }
       hold(live && candidates[index] === liveRing.at(-1) ? 'LIVE' : 'PAUSED');
+      if (activeRun !== run || pinned) pinTarget(pinned);
       activeRun = run;
       usingHistory = false;
       frames = candidates;
       seek(index);
-      if (batch) activeBatch = batch;
-      activeTarget = target || null;
+      if (cycle) activeBatch = cycle;
       notify();
       return true;
     },
@@ -844,21 +982,23 @@ export function createLiveEngine({
           hold();
           seek(index);
         } else if (index < 0) {
-          if (!frames[frameIndex]?.recent_batches?.some((batch) => batch.cycle === cycle)) return;
+          if (usingHistory || !hasLiveBatch(activeRun, cycle)) return;
           if (activeBatch !== cycle) hold();
         }
         activeBatch = cycle;
       }
       notify();
     },
-    selectTarget(slug) {
-      const targets = usingHistory ? history.get(activeRun)?.targets : frames[frameIndex]?.targets;
-      if (slug !== null && !targets?.some((target) => target.slug === slug)) return;
-      activeTarget = slug;
+    selectTarget(slug, batch) {
+      const recorded = usingHistory ? history.get(activeRun) : null;
+      const target = slug === null ? null : findTarget(activeRun, slug, batch ?? activeBatch, recorded) ??
+        (batch == null ? findTarget(activeRun, slug, null, recorded) : null);
+      if (slug !== null && !target) return;
+      pinTarget(target);
       notify();
     },
     filterWorker(lane) {
-      if (!nullable(lane, integer)) return;
+      if (lane !== null && !frames[frameIndex]?.workers?.some((worker) => worker.lane === lane)) return;
       selectedWorkerLane = lane;
       notify();
     },

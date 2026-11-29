@@ -412,7 +412,7 @@ function skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst)
   label(ctx, colors, 'SINK', width - 7, height - 10, 9, colors.mint, 'right');
 }
 
-function skyReticle(ctx, colors, point, width, cx, cy, time, strength) {
+function skyReticle(ctx, colors, point, width, cx, cy, time, strength, showTag = true) {
   ctx.globalAlpha = 0.75 * strength;
   ctx.strokeStyle = colors.mint;
   ctx.setLineDash?.([3, 4]);
@@ -437,6 +437,10 @@ function skyReticle(ctx, colors, point, width, cx, cy, time, strength) {
     ctx.lineTo?.(x + 6 * sin, y - 6 * cos);
   }
   ctx.stroke?.();
+  if (!showTag) {
+    ctx.globalAlpha = 1;
+    return;
+  }
   const { ra_deg: ra, dec_deg: dec } = point.target;
   const tag = `RA ${wrap(ra, 360).toFixed(1)}° DEC ${dec >= 0 ? '+' : ''}${dec.toFixed(1)}°`;
   const align = point.x > width / 2 ? 'right' : 'left';
@@ -542,7 +546,22 @@ export function createAstrolabeFSM() {
       projected ??= projectTargets(projection());
       return projected.map(point => ({ ...point }));
     },
-    paint(ctx, width, height, { colors, targets: nextTargets = [], workers: nextWorkers = [], selected, hovered, frameLabel, transparent } = {}) {
+    pickTarget(x, y) {
+      if (!geometry) return null;
+      projected ??= projectTargets(projection());
+      let best = null;
+      let distance = 10;
+      for (const point of projected) {
+        const d = Math.hypot(point.x - x, point.y - y);
+        if (d < distance || (best && d === distance && point.depth >= best.depth)) {
+          best = point;
+          distance = d;
+        }
+      }
+      return best?.target ?? null;
+    },
+    paint(ctx, width, height, { colors, targets: nextTargets = [], workers: nextWorkers = [],
+      selected, hovered, selectedLane, frameLabel, transparent } = {}) {
       if (!drawable(ctx, width, height)) {
         geometry = null;
         projected = null;
@@ -575,9 +594,9 @@ export function createAstrolabeFSM() {
         const beam = RA_WIRES[0].map(([, dec]) => [sweep, dec]);
         skyWire(ctx, colors, project, beam, colors.mint, false);
       }
-      const active = hovered ?? selected ?? locked;
-      const lockPoint = projected.find(point => matchesTarget(point.target, active));
-      const nextPreview = targetKey(lockPoint?.target);
+      const lockPoint = projected.find(point => matchesTarget(point.target, selected ?? locked));
+      const hoverPoint = projected.find(point => matchesTarget(point.target, hovered));
+      const nextPreview = targetKey(hoverPoint?.target);
       if (nextPreview !== previewKey) {
         previewKey = nextPreview;
         previewSince = time;
@@ -589,7 +608,7 @@ export function createAstrolabeFSM() {
         const excitation = sweepTravel > 0 && offset <= sweepTravel ? Math.exp(-offset * 3.7) : 0;
         const depthAlpha = point.visible ? 1 : 0.35;
         const color = targetColor(point.target, colors);
-        const dotRadius = point === lockPoint ? 4 : 2.8;
+        const dotRadius = point === lockPoint || point === hoverPoint ? 4 : 2.8;
         ctx.fillStyle = colors.well;
         ctx.globalAlpha = depthAlpha * 0.85;
         circle(ctx, point.x, point.y, dotRadius + 1.2, true);
@@ -603,30 +622,38 @@ export function createAstrolabeFSM() {
         }
       }
       const activeWorkers = (Array.isArray(nextWorkers) ? nextWorkers : [])
-        .filter(w => Number.isFinite(w?.ra_deg) && Number.isFinite(w?.dec_deg) && Math.abs(w.dec_deg) <= 90);
+        .filter(w => w?.stage !== 'idle' && Number.isFinite(w?.ra_deg) &&
+          Number.isFinite(w?.dec_deg) && Math.abs(w.dec_deg) <= 90);
       for (const worker of activeWorkers) {
         const wp = project(worker.ra_deg * DEG, worker.dec_deg * DEG, worker);
-        const depthAlpha = wp.visible ? 1 : 0.38;
+        const selectedWorker = selectedLane === worker.lane;
+        const depthAlpha = (wp.visible ? 1 : 0.38) * (selectedLane == null || selectedWorker ? 1 : 0.5);
+        const color = selectedWorker ? colors.amber : colors.cyan;
         const pulse = staticMode ? 0.35 : wrap(time * 0.65 + (worker.lane || 0) * 0.31, 1);
-        ctx.strokeStyle = colors.cyan;
+        ctx.strokeStyle = color;
         ctx.globalAlpha = (1 - pulse) * 0.78 * depthAlpha;
         circle(ctx, wp.x, wp.y, 5 + pulse * 10);
-        ctx.fillStyle = colors.cyan;
         ctx.globalAlpha = depthAlpha;
-        label(ctx, colors, '◆', wp.x, wp.y, 10, colors.cyan, 'center');
+        label(ctx, colors, '◆', wp.x, wp.y, 10, color, 'center');
         const wTag = worker.target ? `L${worker.lane ?? 0} ${worker.target}` : `L${worker.lane ?? 0}`;
         const align = wp.x > width * 0.62 ? 'right' : 'left';
-        const tx = align === 'right' ? wp.x - 8 : wp.x + 8;
+        ctx.font = `9px ${colors.font}`;
+        const tagWidth = ctx.measureText?.(wTag)?.width || wTag.length * 5.4;
+        const tx = align === 'right' ? clamp(wp.x - 8, tagWidth + 4, width - 4) :
+          clamp(wp.x + 8, 4, width - tagWidth - 4);
         ctx.globalAlpha = 0.88 * depthAlpha;
-        label(ctx, colors, wTag, tx, wp.y - 8, 9, colors.cyan, align);
+        if (tagWidth < width - 8) label(ctx, colors, wTag, tx, Math.max(9, wp.y - 8), 9, color, align);
       }
       ctx.globalAlpha = 1;
       skyConduit(ctx, colors, width, height, cx, cy, radius, progress, burst);
       if (frameLabel) label(ctx, colors, frameLabel, 7, 10, 9, colors.muted);
       if (lockPoint) {
-        const strength = staticMode ? 1 : Math.max(0.22, matchesTarget(lockPoint.target, locked) ?
-          unit(lock.value) : smooth((time - previewSince) / 0.31));
-        skyReticle(ctx, colors, lockPoint, width, cx, cy, time, strength);
+        const strength = staticMode || !matchesTarget(lockPoint.target, locked) ? 1 : Math.max(0.35, unit(lock.value));
+        skyReticle(ctx, colors, lockPoint, width, cx, cy, time, strength, !hoverPoint || hoverPoint === lockPoint);
+      }
+      if (hoverPoint && hoverPoint !== lockPoint) {
+        const strength = staticMode ? 1 : Math.max(0.22, smooth((time - previewSince) / 0.31));
+        skyReticle(ctx, colors, hoverPoint, width, cx, cy, time, strength);
       }
       ctx.restore?.();
     },
@@ -1350,7 +1377,9 @@ function paintLightCurve(ctx, width, height, top, colors, geometry, phase, raste
   const depth = ppmText != null ? `${ppmText} ppm` : 'DEPTH UNAVAILABLE';
   const readout = width >= 280 && geometry.measured ? `TESS DEPTH ${depth}` : depth;
   label(ctx, colors, readout, 8, top + 9, 9, colors.ink);
-  if (width >= 195) label(ctx, colors, badge, width - 8, top + 9, 9, colors.mint, 'right');
+  const combinedWidth = ctx.measureText ? ctx.measureText(readout).width + ctx.measureText(badge).width :
+    (readout.length + badge.length) * 5.4;
+  if (combinedWidth + 24 <= width) label(ctx, colors, badge, width - 8, top + 9, 9, colors.mint, 'right');
   if (left > 10) label(ctx, colors, '1.000', 7, baseline, 9, colors.muted);
 }
 
@@ -1717,7 +1746,9 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
     const packets = lastStage >= 2 ? 3 : 1;
     for (let i = 0; i < packets; i++) {
       const travel = wrap(phase + i / packets, 1);
-      const glyph = end - start > 80 ? (i === 0 ? '──◈──▶' : '▪▫▪') : '◈';
+      const span = end - start;
+      if (span < 8) continue;
+      const glyph = span > 80 ? (i === 0 ? '──◈──▶' : '▪▫▪') : '◈';
       const margin = glyph === '◈' ? 4 : 18;
       const x = mix(start + margin, Math.max(start + margin, end - margin), travel);
       label(ctx, colors, glyph, x, conduitY, 9, i === 0 ? colors.ink : colors.mint, 'center');
@@ -1864,11 +1895,11 @@ export function createPunchCardFSM() {
       if (hoverCell != null || pinnedCell != null) state = 'CELL_LOCK';
       return { state, batchCycle, isReplay, hoverCell, pinnedCell };
     },
-    onBatchChange(cycle, replay) {
+    onBatchChange(cycle, replay, arrived = cycle !== batchCycle) {
       cycle ??= null;
       isReplay = cycle != null && Boolean(replay);
       if (isReplay || cycle == null) arrival = null;
-      else if (cycle !== batchCycle) arrival = 0;
+      else if (arrived) arrival = 0;
       batchCycle = cycle;
     },
     setHoverCell(key) { setCell(key, false); },
