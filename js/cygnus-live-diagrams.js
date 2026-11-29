@@ -676,12 +676,48 @@ function createBus(view) {
 function createAstrolabe(view) {
   const fsm = createAstrolabeFSM();
   const [el, head] = panel('Sphaera Caelestis', 'Celestial Astrolabe');
-  const mode = button('2D RADAR', () => {
-    fsm.toggleViewMode();
+  const modeSwitch = node('div', {
+    class: 'cl-mode-switch cl-sky-mode-switch',
+    role: 'group',
+    'aria-label': 'Sky projection',
+    'data-view': 'polar',
+  });
+  const setProjection = next => {
+    fsm.setViewMode(next);
     updateMode();
     view.requestPaint();
-  }, {'aria-label': 'Switch between polar radar and 3D globe'});
-  const tools = node('div', {class: 'cl-panel-tools'});
+  };
+  const radarMode = button('2D RADAR', () => setProjection('polar'), {
+    'data-view': 'polar',
+    'aria-label': '2D polar radar view',
+    title: 'Switch to 2D polar radar',
+  });
+  const globeMode = button('3D GLOBE', () => setProjection('globe'), {
+    'data-view': 'globe',
+    'aria-label': '3D celestial globe view',
+    title: 'Switch to 3D celestial globe',
+  });
+  modeSwitch.append(radarMode, globeMode);
+
+  const zoomGroup = node('div', {class: 'cl-sky-zoom', role: 'group', 'aria-label': 'Astrolabe zoom and reset'});
+  const zoomOutBtn = button('−', () => {
+    fsm.zoomBy(1 / 1.25);
+    updateZoomControls();
+    view.requestPaint();
+  }, {'aria-label': 'Zoom out astrolabe', title: 'Zoom out'});
+  const zoomInBtn = button('+', () => {
+    fsm.zoomBy(1.25);
+    updateZoomControls();
+    view.requestPaint();
+  }, {'aria-label': 'Zoom in astrolabe', title: 'Zoom in'});
+  const resetBtn = button('RESET', () => {
+    fsm.resetView();
+    updateZoomControls();
+    view.requestPaint();
+  }, {class: 'cl-sky-reset', 'aria-label': 'Reset astrolabe view', title: 'Reset zoom and orientation'});
+  zoomGroup.append(zoomOutBtn, zoomInBtn, resetBtn);
+
+  const tools = node('div', {class: 'cl-panel-tools cl-sky-tools'});
   const filters = node('div', {class: 'cl-tier-filters', role: 'group', 'aria-label': 'Plotted target tiers'});
   const tierButtons = ['ALL', ...SKY_TIERS].map(tier => {
     const control = button(tier.toUpperCase(), () => view.toggleTier(tier), {'data-tier': tier});
@@ -690,7 +726,7 @@ function createAstrolabe(view) {
   });
   const well = node('div', {class: 'cl-surface cl-sky'});
   const plate = canvas();
-  const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Drag to orbit');
+  const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Scroll to zoom · Drag to orbit');
   const tooltip = node('span', {class: 'cl-sky-tooltip', hidden: '', 'aria-hidden': 'true'});
   const foot = node('div', {class: 'cl-sky-foot'});
   const picker = node('select', {class: 'cl-sky-select', 'aria-label': 'Sky target'});
@@ -699,7 +735,7 @@ function createAstrolabe(view) {
   const position = node('span', {class: 'cl-coordinates'});
   picker.append(emptyOption, choices);
   well.append(plate, hint, tooltip);
-  tools.append(mode, filters);
+  tools.append(modeSwitch, zoomGroup, filters);
   head.append(tools);
   foot.append(picker, position);
   el.append(well, foot);
@@ -708,8 +744,22 @@ function createAstrolabe(view) {
 
   function updateMode() {
     const globe = fsm.getState().viewMode === 'globe';
-    mode.textContent = globe ? '3D GLOBE' : '2D RADAR';
-    mode.setAttribute('aria-pressed', String(globe));
+    modeSwitch.dataset.view = globe ? 'globe' : 'polar';
+    radarMode.setAttribute('aria-pressed', String(!globe));
+    globeMode.setAttribute('aria-pressed', String(globe));
+    updateZoomControls();
+  }
+
+  function updateZoomControls() {
+    const s = fsm.getState();
+    const goalZoom = Number.isFinite(s.goalZoom) ? s.goalZoom : 1;
+    const activeZoom = Number.isFinite(s.zoom) ? s.zoom : goalZoom;
+    zoomOutBtn.disabled = goalZoom <= 1.001;
+    zoomInBtn.disabled = goalZoom >= 4.499;
+    const action = s.viewMode === 'globe' ? 'Drag to orbit' : 'Drag to rotate';
+    hint.textContent = activeZoom > 1.02
+      ? `${activeZoom.toFixed(1)}× · Scroll to zoom · ${action}`
+      : `Scroll to zoom · ${action}`;
   }
 
   function closest(x, y) {
@@ -726,6 +776,15 @@ function createAstrolabe(view) {
     },
     select: (x, y) => view.pin(closest(x, y)),
   });
+  well.addEventListener('wheel', event => {
+    event.preventDefault();
+    const delta = Number.isFinite(event.deltaY) ? event.deltaY : 0;
+    if (!delta) return;
+    const clamped = Math.max(-120, Math.min(120, delta));
+    fsm.zoomBy(Math.exp(-clamped * 0.0024));
+    updateZoomControls();
+    view.requestPaint();
+  }, {passive: false, signal: view.events.signal});
   picker.addEventListener('change', () => view.pin(targets.find(target => cellKey(target) === picker.value)));
   updateMode();
 
@@ -765,6 +824,7 @@ function createAstrolabe(view) {
   }
 
   function paint(colors, hovered) {
+    updateZoomControls();
     const p = surface(plate);
     if (p) fsm.paint(p.ctx, p.width, p.height, {
       colors, targets: plotted, workers: view.model.workers, hovered, selectedLane: view.state.selectedWorkerLane,

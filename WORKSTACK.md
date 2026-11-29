@@ -2,16 +2,15 @@
 
 ## Open
 
-- Run-wide frame/verification totals and batch history hover/progress marks (`feat/run-wide-counts-history-hover`, base `main`): Vendored updated `js/cygnus-live-{engine,diagrams}.js` and `css/cygnus-live.css` (includes `fix/companion-evidence-grading`), and refreshed `data/live-history/VENDOR.sha256` (`91/91 OK`).
-- Evidence-graded companion certainty across 2D `Transitus Lucis` and 3D Cupola (`fix/companion-evidence-grading`, base `main`): PR #58 open.
+- Epoch-ms frame counter fix & `Sphaera Caelestis` 2D/3D segmented switch, container zoom, and reset (`fix/epoch-seq-frame-count`, base `main`): Vendored updated `js/cygnus-live-{engine,anim,diagrams}.js` and `css/cygnus-live.css`, and refreshed `data/live-history/VENDOR.sha256` (`91/91 OK`).
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored updated `js/cygnus-live-{engine,diagrams}.js` and `css/cygnus-live.css` for run-wide frame & verified/dropped totals and batch-history hover crosshairs, floating tooltips, and goal/axis progress marks, and refreshed `data/live-history/VENDOR.sha256` (91/91 OK).
+Done: Vendored updated `js/cygnus-live-{engine,anim,diagrams}.js` and `css/cygnus-live.css` fixing epoch-ms `seq` frame counts and upgrading `Sphaera Caelestis` with a segmented `2D RADAR | 3D GLOBE` switch, cursor-in-container wheel zoom in both 2D and 3D modes, `−`/`+` zoom buttons, and a `RESET` button; refreshed `data/live-history/VENDOR.sha256` (91/91 OK).
 Next: Squash-merge into `main` so GitHub Pages republishes `cygnus-live.html`.
-Files: js/cygnus-live-{engine,diagrams}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
+Files: js/cygnus-live-{engine,anim,diagrams}.js, css/cygnus-live.css, data/live-history/VENDOR.sha256, WORKSTACK.md
 Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (91/91); `uika session check` and `uika encore lint` passed; no new SIM incident
 Blockers: none
 ```
