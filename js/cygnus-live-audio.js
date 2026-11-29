@@ -11,6 +11,8 @@ const DEFAULT_TRACK = {
 };
 const TIER_DEGREE = new Map([['T0', 0], ['T1', 2], ['T2', 3], ['T3', 4]]);
 const CROSSFADE_SECONDS = 0.35;
+const BGM_LEVEL = 0.56;
+const VOICE_DUCK_FACTOR = 0.53;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'click'];
 const FETCH_OPTIONS = { credentials: 'same-origin', mode: 'same-origin', redirect: 'error' };
 
@@ -40,7 +42,7 @@ function browserStorage() {
   }
 }
 
-function resolveSameOriginUrl(value, baseUrl, originBase = baseUrl) {
+export function resolveSameOriginUrl(value, baseUrl, originBase = baseUrl) {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
     const resolved = new URL(value, baseUrl);
@@ -132,6 +134,7 @@ export function createObservatoryAudio({
   let ctx = null;
   let masterGain = null;
   let bgmGain = null;
+  let voiceDucking = false;
   let bgmFilter = null;
   let sfxGain = null;
   let catalog = { groups: [], tracks: new Map() };
@@ -186,6 +189,28 @@ export function createObservatoryAudio({
     }
   }
 
+  function targetBgmLevel() {
+    return BGM_LEVEL * (voiceDucking ? VOICE_DUCK_FACTOR : 1);
+  }
+
+  function setVoiceDucking(active) {
+    const duck = Boolean(active);
+    if (destroyed || voiceDucking === duck) return;
+    voiceDucking = duck;
+    if (!ctx || !bgmGain) return;
+    const now = ctx.currentTime;
+    const gain = bgmGain.gain;
+    const level = targetBgmLevel();
+    try {
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else gain.cancelScheduledValues?.(now);
+      if (gain.setTargetAtTime) gain.setTargetAtTime(level, now, (duck ? 0.18 : 0.35) / 3);
+      else gain.value = level;
+    } catch {
+      gain.value = level;
+    }
+  }
+
   function applyFilter(rampS = 0.7) {
     if (!ctx || !bgmFilter) return;
     const cutoff = computeFilterCutoff(lastTelemetry);
@@ -216,7 +241,7 @@ export function createObservatoryAudio({
     masterGain.gain.value = 0.0001;
 
     bgmGain = ctx.createGain();
-    bgmGain.gain.value = 0.56;
+    bgmGain.gain.value = targetBgmLevel();
     bgmFilter = ctx.createBiquadFilter();
     bgmFilter.type = 'lowpass';
     bgmFilter.frequency.value = computeFilterCutoff(lastTelemetry);
@@ -625,6 +650,14 @@ export function createObservatoryAudio({
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    voiceDucking = false;
+    if (ctx && bgmGain) {
+      const gain = bgmGain.gain;
+      const now = ctx.currentTime;
+      gain.cancelScheduledValues?.(now);
+      if (gain.setValueAtTime) gain.setValueAtTime(BGM_LEVEL, now);
+      else gain.value = BGM_LEVEL;
+    }
     unbindUnlock();
     if (doc?.removeEventListener) {
       doc.removeEventListener('visibilitychange', handleVisibility);
@@ -652,6 +685,7 @@ export function createObservatoryAudio({
     selectTrack,
     start,
     setEnabled,
+    setVoiceDucking,
     toggle,
     updateTelemetry,
     playFramePing,

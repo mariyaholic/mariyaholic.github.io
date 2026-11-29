@@ -752,7 +752,9 @@ export function mountSpaceCupola(container, options = {}) {
       if (hadRecordedPin) options.onUnpin?.();
     },
   });
-  const help = attachXoHelp(hud.top, 'cupola', { root, signal: events.signal });
+  const help = attachXoHelp(hud.top, 'cupola', {
+    root, signal: events.signal, avatarUrl: options.avatarUrl, voice: options.xoVoice,
+  });
   for (const type of ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
     listen(help.popover, type, event => event.stopPropagation());
   }
