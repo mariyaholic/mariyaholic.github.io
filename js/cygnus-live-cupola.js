@@ -6,6 +6,7 @@ const HOME = { raDeg: 270, decDeg: 66.56, fov: 58 };
 const MIN_FOV = 4;
 const MAX_FOV = 95;
 const TARGET_FOV = 14;
+const CLOSE_UP_FOV = 24;
 const ZOOM_IN = 0.55;
 const MAX_DEC = 89.9;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -39,6 +40,65 @@ export function bvToRgb(bv) {
     const t = (index - low[0]) / (high[0] - low[0]);
     return low.slice(1).map((channel, j) => channel + t * (high[j + 1] - channel));
   }
+}
+
+const STAR_STYLES = [
+  ['A/F', '#cfe4ff', '#7bb4ff', 0.40, 0.13, 1,  0.19, 1.43],
+  ['G',   '#fff1cc', '#f5b856', 0.55, 0.21, 2, -0.30, 1.55],
+  ['K',   '#ffd399', '#e87a38', 0.66, 0.26, 4, -0.55, 1.68],
+  ['M',   '#ffb088', '#c93f2b', 0.76, 0.31, 6, -0.72, 1.80],
+];
+const MAX_SPOTS = 8;
+const TAU = Math.PI * 2;
+const periodDays = target => Number.isFinite(target?.period_days) && target.period_days > 0 ? target.period_days : null;
+const depthPpm = target => Number.isFinite(target?.depth_ppm) && target.depth_ppm >= 0 && target.depth_ppm <= 1e6
+  ? target.depth_ppm : null;
+const starKey = target => target?.tic ?? target?.slug ?? target?.name ?? target?.target ?? '';
+
+function hashSeed(value) {
+  let hash = 2166136261;
+  for (const char of String(value)) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
+  return hash >>> 0;
+}
+
+function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+export function starProfileFor(target = {}) {
+  target ??= {};
+  const magnitude = Number.isFinite(target.tmag) ? target.tmag : 10;
+  const seed = hashSeed(starKey(target));
+  const random = seededRandom(seed);
+  // Apparent magnitude supplies a small bias to the visual palette.
+  const choice = clamp(Math.floor(random() * STAR_STYLES.length + clamp((magnitude - 10) * 0.10, -0.5, 0.5)), 0, 3);
+  const [spectralClass, coreColor, limbColor, limb, grain, count, activity, spread] = STAR_STYLES[choice];
+  const radiusScale = clamp(1.04 - choice * 0.047 + (random() - 0.5) * 0.24, 0.78, 1.16);
+  const limbDarkening = limb + (random() - 0.5) * 0.12;
+  const granulation = grain * (0.85 + random() * 0.30);
+  const spotActivity = activity * (0.88 + random() * 0.24);
+  const coronaSpread = spread + random() * 0.16;
+  const spotCount = count + Math.floor(random() * 3);
+  const spots = Array.from({ length: spotCount }, (_, i) => {
+    const longitude = i * TAU / spotCount + random() * 0.9;
+    const latitude = (random() - 0.5) * 1.25;
+    const radius = (0.09 + 0.12 * random()) * (0.73 + choice * 0.16);
+    return {
+      x: Math.sin(longitude) * Math.cos(latitude), y: Math.sin(latitude),
+      z: Math.cos(longitude) * Math.cos(latitude), radius,
+    };
+  });
+  const depth = depthPpm(target);
+  return {
+    seed, spectralClass, coreColor, limbColor, radiusScale, limbDarkening, granulation, spots, spotCount, spotActivity,
+    coronaColor: limbColor, coronaSpread, depth,
+    companionRadiusRatio: depth === null ? 0.11 : clamp(Math.sqrt(depth / 1e6), 0.04, 0.34),
+    orbitSeconds: clamp(5.5 + 2.65 * Math.log1p(periodDays(target) ?? 8), 5.5, 19),
+  };
 }
 
 function sphericalStep(from, to, fraction) {
@@ -224,6 +284,7 @@ const MARKER_VERTEX = `
 `;
 const MARKER_FRAGMENT = `
   uniform float time;
+  uniform float closeUpOpacity;
   varying vec3 markerColor;
   varying float beacon;
   varying float selected;
@@ -238,9 +299,217 @@ const MARKER_FRAGMENT = `
     float pulse = beacon * (1.0 - phase) *
       (1.0 - smoothstep(0.02, 0.10, abs(r - mix(0.48, 0.96, phase))));
     float pin = selected * (1.0 - smoothstep(0.025, 0.12, abs(r - 0.76)));
-    gl_FragColor = vec4(markerColor, max(max(border * 0.83, dot * 0.65), max(pulse, pin)));
+    float opacity = max(max(border * 0.83, dot * 0.65), max(pulse, pin));
+    gl_FragColor = vec4(markerColor, opacity * (1.0 - selected * closeUpOpacity));
   }
 `;
+
+const SPHERE_VERTEX = `
+  varying vec3 surfaceNormal;
+  varying vec3 viewNormal;
+  varying vec3 viewPosition;
+  void main() {
+    surfaceNormal = normal;
+    viewNormal = normalMatrix * normal;
+    vec4 point = modelViewMatrix * vec4(position, 1.0);
+    viewPosition = -point.xyz;
+    gl_Position = projectionMatrix * point;
+  }
+`;
+
+const PHOTOSPHERE_FRAGMENT = `
+  uniform vec3 coreColor;
+  uniform vec3 limbColor;
+  uniform float contrast;
+  uniform float limbPower;
+  uniform float spotActivity;
+  uniform vec4 spots[${MAX_SPOTS}];
+  uniform float spin;
+  uniform float time;
+  uniform float opacity;
+  varying vec3 surfaceNormal;
+  varying vec3 viewNormal;
+  varying vec3 viewPosition;
+
+  float hash(vec3 cell) {
+    cell = fract(cell * 0.3183099 + vec3(0.1, 0.2, 0.3)) * 17.0;
+    return fract(cell.x * cell.y * cell.z * (cell.x + cell.y + cell.z));
+  }
+  float noise(vec3 point) {
+    vec3 cell = floor(point);
+    vec3 f = fract(point);
+    f *= f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(cell), hash(cell + vec3(1,0,0)), f.x),
+          mix(hash(cell + vec3(0,1,0)), hash(cell + vec3(1,1,0)), f.x), f.y),
+      mix(mix(hash(cell + vec3(0,0,1)), hash(cell + vec3(1,0,1)), f.x),
+          mix(hash(cell + vec3(0,1,1)), hash(cell + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+
+  void main() {
+    vec3 n = normalize(surfaceNormal);
+    float c = cos(spin), s = sin(spin);
+    vec3 rotating = vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
+    float cells = noise(rotating * 31.0 + vec3(0.0, time * 0.34, 0.0));
+    float textureValue = 0.69 * cells + 0.31 * noise(rotating * 69.0 - vec3(time * 0.22, 0.0, 0.0));
+    float spotsValue = 0.0;
+    for (int i = 0; i < ${MAX_SPOTS}; ++i) {
+      float edge = spots[i].w;
+      float alignment = dot(rotating, spots[i].xyz);
+      spotsValue = max(spotsValue, smoothstep(edge, edge + max(0.0001, (1.0 - edge) * 0.48), alignment));
+    }
+    float mu = max(0.0, dot(normalize(viewNormal), normalize(viewPosition)));
+    float limb = pow(mu, limbPower);
+    vec3 color = mix(limbColor, coreColor, 0.10 + 0.90 * limb);
+    color *= (0.52 + 0.48 * limb) * (1.0 + contrast * (textureValue - 0.5) * 3.0);
+    color *= 1.0 + spotActivity * spotsValue;
+    color += limbColor * (0.14 * pow(1.0 - mu, 7.0));
+    gl_FragColor = vec4(color, opacity);
+  }
+`;
+
+const CORONA_VERTEX = `
+  varying vec2 haloPosition;
+  void main() {
+    haloPosition = uv * 2.0 - 1.0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const CORONA_FRAGMENT = `
+  uniform vec3 tint;
+  uniform float opacity;
+  uniform float time;
+  varying vec2 haloPosition;
+  void main() {
+    float radius = length(haloPosition);
+    float angle = atan(haloPosition.y, haloPosition.x);
+    float rays = 0.84 + 0.10 * sin(11.0 * angle + 22.0 * radius + time * 0.37)
+                      + 0.06 * sin(23.0 * angle - time * 0.26);
+    float halo = rays * exp(-6.0 * radius * radius) * (1.0 - smoothstep(0.60, 1.0, radius));
+    gl_FragColor = vec4(tint, opacity * halo);
+  }
+`;
+
+const COMPANION_FRAGMENT = `
+  uniform vec3 lightDirection;
+  uniform vec3 rimColor;
+  uniform float opacity;
+  varying vec3 surfaceNormal;
+  varying vec3 viewNormal;
+  varying vec3 viewPosition;
+  void main() {
+    float day = dot(normalize(surfaceNormal), lightDirection);
+    float mu = max(0.0, dot(normalize(viewNormal), normalize(viewPosition)));
+    float crescent = smoothstep(-0.18, 0.40, day);
+    vec3 color = vec3(0.018, 0.027, 0.044) + rimColor * (0.17 * max(day, 0.0)
+      + (0.07 + 0.50 * crescent) * pow(1.0 - mu, 3.0));
+    gl_FragColor = vec4(color, opacity);
+  }
+`;
+
+const ORBIT_RADIUS = 2.7;
+const ORBIT_TILT = 0.105;
+const ORBIT_ROLL = -0.14;
+const SYSTEM_DISTANCE = SKY_RADIUS - 24;
+const phaseAt = (profile, seconds) => (seconds / profile.orbitSeconds + 0.5) % 1 - 0.5;
+const starSpin = seconds => seconds * 0.31;
+
+function orbitPosition(phase) {
+  const angle = phase * TAU;
+  const x = ORBIT_RADIUS * Math.sin(angle);
+  const y = ORBIT_RADIUS * Math.sin(ORBIT_TILT) * Math.cos(angle);
+  return [
+    x * Math.cos(ORBIT_ROLL) - y * Math.sin(ORBIT_ROLL),
+    x * Math.sin(ORBIT_ROLL) + y * Math.cos(ORBIT_ROLL),
+    ORBIT_RADIUS * Math.cos(ORBIT_TILT) * Math.cos(angle),
+  ];
+}
+
+function buildCloseUpSystem(three, camera, fade) {
+  const group = new three.Group();
+  group.name = 'Simulated target system';
+  group.visible = false;
+  const opacity = { value: 0 };
+  const time = { value: 0 };
+  const shader = (name, geometry, vertexShader, fragmentShader, uniforms, settings, order) => {
+    const material = new three.ShaderMaterial({
+      vertexShader, fragmentShader, uniforms: { opacity, ...uniforms }, transparent: true,
+      ...settings,
+    });
+    const mesh = new three.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.renderOrder = order;
+    group.add(mesh);
+    return mesh;
+  };
+  const tint = () => ({ value: new three.Color() });
+  const photosphere = shader('Simulated host star', new three.SphereGeometry(1, 64, 40),
+    SPHERE_VERTEX, PHOTOSPHERE_FRAGMENT, {
+      coreColor: tint(), limbColor: tint(), contrast: { value: 0 }, limbPower: { value: 0 }, spotActivity: { value: 0 },
+      spots: { value: Array.from({ length: MAX_SPOTS }, () => new three.Vector4(0, 0, 0, 1)) },
+      spin: { value: 0 }, time,
+    }, {}, 7);
+  const corona = shader('Stellar corona', new three.PlaneGeometry(2, 2), CORONA_VERTEX, CORONA_FRAGMENT,
+    { tint: tint(), time }, { blending: three.AdditiveBlending, depthWrite: false }, 5);
+  corona.position.z = -1.02;
+  const orbitGeometry = new three.BufferGeometry().setFromPoints(
+    Array.from({ length: 96 }, (_, i) => new three.Vector3(...orbitPosition(i / 96))));
+  const orbitMaterial = new three.LineBasicMaterial({
+    color: 0x83bdd0, transparent: true, opacity: 0, depthWrite: false,
+  });
+  const orbit = new three.LineLoop(orbitGeometry, orbitMaterial);
+  orbit.name = 'Simulated companion orbit';
+  orbit.renderOrder = 6;
+  group.add(orbit);
+  const companion = shader('Simulated transiting companion', new three.SphereGeometry(1, 36, 24),
+    SPHERE_VERTEX, COMPANION_FRAGMENT,
+    { lightDirection: { value: new three.Vector3() }, rimColor: tint() }, {}, 8);
+
+  const starUniforms = photosphere.material.uniforms;
+  const planetUniforms = companion.material.uniforms;
+  let profile;
+  return {
+    group,
+    update(model, fov, phase, seconds) {
+      const fadeFraction = model ? clamp((CLOSE_UP_FOV - fov) / (CLOSE_UP_FOV - TARGET_FOV), 0, 1) : 0;
+      opacity.value = fadeFraction ** 2 * (3 - 2 * fadeFraction);
+      orbit.material.opacity = opacity.value * 0.32;
+      group.visible = opacity.value > 0;
+      fade.value = model?.dimMarker ? opacity.value : 0;
+      if (!group.visible) return false;
+      const { target } = model;
+      if (profile !== model.profile) {
+        profile = model.profile;
+        // Shader colors are written in the same display space as the sky point shaders.
+        starUniforms.coreColor.value.setStyle(profile.coreColor, three.LinearSRGBColorSpace);
+        starUniforms.limbColor.value.setStyle(profile.limbColor, three.LinearSRGBColorSpace);
+        starUniforms.contrast.value = profile.granulation;
+        starUniforms.limbPower.value = profile.limbDarkening;
+        starUniforms.spotActivity.value = profile.spotActivity;
+        for (const [i, spot] of starUniforms.spots.value.entries()) {
+          const location = profile.spots[i];
+          if (location) spot.set(location.x, location.y, location.z, Math.cos(location.radius));
+          else spot.set(0, 0, 0, 1);
+        }
+        corona.material.uniforms.tint.value.setStyle(profile.coronaColor, three.LinearSRGBColorSpace);
+        corona.scale.setScalar(profile.coronaSpread);
+        planetUniforms.rimColor.value.copy(starUniforms.limbColor.value);
+        companion.scale.setScalar(profile.companionRadiusRatio);
+      }
+      group.position.set(...icrsToUnitVector(target.ra_deg, target.dec_deg)).multiplyScalar(SYSTEM_DISTANCE);
+      group.lookAt(camera.position);
+      const zoom = Math.tan(fov * DEG / 2) / Math.tan(TARGET_FOV * DEG / 2);
+      const fit = Math.min(1, camera.aspect / 0.84);
+      group.scale.setScalar(12 * profile.radiusScale * zoom ** 0.36 * fit);
+      time.value = seconds;
+      starUniforms.spin.value = starSpin(seconds);
+      companion.position.set(...orbitPosition(phase));
+      planetUniforms.lightDirection.value.copy(companion.position).normalize().negate();
+      return true;
+    },
+  };
+}
 
 function setAttributes(three, geometry, attributes) {
   for (const [name, [data, stride]] of Object.entries(attributes)) {
@@ -370,8 +639,8 @@ function fillMarkers(three, marker, markers, selected, selectedLane) {
 }
 
 const OPENING = [
-  [-0.75, -0.92], [0.75, -0.92], [0.94, -0.64], [0.94, 0.64],
-  [0.75, 0.92], [-0.75, 0.92], [-0.94, 0.64], [-0.94, -0.64],
+  [-0.88, -0.96], [0.88, -0.96], [0.985, -0.78], [0.985, 0.78],
+  [0.88, 0.96], [-0.88, 0.96], [-0.985, 0.78], [-0.985, -0.78],
 ];
 const BEZEL_FOV = 58;
 const BEZEL_DISTANCE = 3.4;
@@ -397,11 +666,16 @@ function buildBezel(three) {
     frame.add(part);
     return part;
   };
+  // Lay out the layers in screen proportions at the deck's home distance.
+  const at = (x, y, scale, z) => {
+    const projection = scale * (1 - z / BEZEL_DISTANCE);
+    return [x * projection, y * projection, z];
+  };
   const band = (name, inner, outer, material) => {
     const vertices = [], indices = [];
     const count = OPENING.length;
     for (const [scale, depth] of [inner, outer]) {
-      for (const [x, y] of OPENING) vertices.push(x * scale, y * scale, depth);
+      for (const [x, y] of OPENING) vertices.push(...at(x, y, scale, depth));
     }
     for (let i = 0; i < count; i++) {
       const next = (i + 1) % count;
@@ -427,34 +701,33 @@ function buildBezel(three) {
     const part = box(name, material, [width, length, depth], start.addScaledVector(delta, 0.5).toArray());
     part.quaternion.setFromUnitVectors(new three.Vector3(0, 1, 0), delta.normalize());
   };
-  band('Panoramic glass rim', [0.72, -0.36], [0.75, -0.36], glazing);
-  band('Panoramic window gasket', [0.75, -0.36], [0.765, -0.29], gasket);
-  band('Panoramic window chamfer', [0.765, -0.29], [0.802, -0.19], chamfer);
-  band('Panoramic window flange', [0.802, -0.19], [0.831, -0.17], bulkhead);
-  band('Observation pane glass rims', [0.96, 0.14], [0.986, 0.14], glazing);
-  band('Observation pane gaskets', [0.986, 0.14], [1.017, 0.23], gasket);
-  band('Inner bulkhead chamfer', [1.017, 0.23], [1.11, 0.57], chamfer);
-  band('Inner bulkhead walls', [1.11, 0.57], [1.55, 0.97], bulkhead);
+  band('Panoramic glass rim', [0.978, -0.23], [0.988, -0.23], glazing);
+  band('Panoramic window gasket', [0.988, -0.23], [0.995, -0.19], gasket);
+  band('Panoramic window chamfer', [0.995, -0.19], [1.012, -0.11], chamfer);
+  band('Panoramic window flange', [1.012, -0.11], [1.023, -0.08], bulkhead);
+  band('Observation pane glass rims', [1.021, 0.12], [1.030, 0.12], glazing);
+  band('Observation pane gaskets', [1.030, 0.12], [1.040, 0.17], gasket);
+  band('Inner bulkhead chamfer', [1.040, 0.17], [1.069, 0.30], chamfer);
+  band('Inner bulkhead walls', [1.069, 0.30], [1.45, 0.62], bulkhead);
 
   for (const [x, y] of OPENING) {
-    const at = (scale, z) => [x * scale, y * scale, z];
-    beam('Radial mullion', gasket, at(0.78, -0.24), at(1.13, 0.53), 0.075, 0.10);
-    beam('Mullion face', console, at(0.81, -0.16), at(1.12, 0.60), 0.048, 0.085);
-    beam('Instrument trim', cyan, at(0.86, 0.00), at(0.94, 0.19), 0.006, 0.021);
+    beam('Radial mullion', gasket, at(x, y, 0.992, -0.19), at(x, y, 1.10, 0.28), 0.032, 0.05);
+    beam('Mullion face', console, at(x, y, 1.002, -0.16), at(x, y, 1.10, 0.31), 0.022, 0.04);
+    beam('Instrument trim', cyan, at(x, y, 1.006, -0.07), at(x, y, 1.035, 0.10), 0.004, 0.012);
   }
 
-  box('Angled console sill', console, [1.87, 0.16, 0.51], [0, -0.75, 0.38], 0.31);
-  box('Grab rail recess', gasket, [1.53, 0.122, 0.13], [0, -0.743, 0.54], 0.31);
-  box('Sill leading edge', chamfer, [1.94, 0.046, 0.17], [0, -0.818, 0.64], 0.31);
-  const handle = mesh('Cylindrical grab rail', new three.CylinderGeometry(0.020, 0.022, 1.33, 16), rail);
+  box('Angled console sill', console, [1.76, 0.052, 0.22], [0, -0.942, 0.18], 0.40);
+  box('Grab rail recess', gasket, [1.47, 0.035, 0.09], [0, -0.925, 0.22], 0.31);
+  box('Sill leading edge', chamfer, [1.78, 0.017, 0.06], [0, -0.934, 0.28], 0.31);
+  const handle = mesh('Cylindrical grab rail', new three.CylinderGeometry(0.010, 0.012, 1.34, 16), rail);
   handle.rotation.z = Math.PI / 2;
-  handle.position.set(0, -0.716, 0.65);
+  handle.position.set(0, -0.892, 0.26);
   for (const x of [-0.64, 0, 0.64]) {
-    box('Grab rail mounting bracket', chamfer, [0.056, 0.070, 0.145], [x, -0.737, 0.591]);
+    box('Grab rail mounting bracket', chamfer, [0.034, 0.034, 0.079], [x, -0.904, 0.235]);
   }
   for (const x of [-0.465, -0.16, 0.16, 0.465]) {
-    box('Recessed lamp housing', gasket, [0.25, 0.034, 0.026], [x, -0.677, 0.477], 0.31);
-    box('Amber strip lamp', amber, [0.206, 0.009, 0.009], [x, -0.672, 0.491], 0.31);
+    box('Recessed lamp housing', gasket, [0.25, 0.012, 0.012], [x, -0.936, 0.145], 0.31);
+    box('Amber strip lamp', amber, [0.206, 0.004, 0.007], [x, -0.930, 0.154], 0.31);
   }
   const bounce = new three.PointLight(0xffaf66, 2.6, 3.6);
   bounce.position.set(0, -0.61, 1.05);
@@ -564,6 +837,209 @@ function sexagesimal(value, hours = false) {
     `${signed(value)}${pair(leading)}°${pair(minutes)}′${seconds}″`;
 }
 
+const PLOT_PHASE_LIMIT = 0.15;
+const depthLabel = depth => `${depth} ppm (${Number((depth / 1000).toPrecision(15))} ppt)`;
+
+function transitContact(radius) {
+  const impact = ORBIT_RADIUS * Math.sin(ORBIT_TILT);
+  return Math.asin(Math.sqrt((radius ** 2 - impact ** 2) / (ORBIT_RADIUS ** 2 - impact ** 2))) / TAU;
+}
+
+function fillDisk(ctx, x, y, radius, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, TAU);
+  ctx.fill();
+}
+
+function drawTransitCurve(ctx, width, height, profile, phase) {
+  const left = 43, right = width - 14, baseline = 14, bottom = height - 19;
+  const full = transitContact(1 - profile.companionRadiusRatio);
+  const edge = transitContact(1 + profile.companionRadiusRatio);
+  const span = Math.max(2000, profile.depth * 1.20);
+  const x = p => left + (p + PLOT_PHASE_LIMIT) / (2 * PLOT_PHASE_LIMIT) * (right - left);
+  const y = ppm => baseline + ppm / span * (bottom - baseline);
+  const depthAt = p => profile.depth * clamp((edge - Math.abs(p)) / (edge - full), 0, 1);
+
+  ctx.strokeStyle = '#325565';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(left, baseline);
+  ctx.lineTo(right, baseline);
+  ctx.moveTo(left, 7);
+  ctx.lineTo(left, bottom);
+  ctx.lineTo(right, bottom);
+  ctx.stroke();
+  ctx.fillStyle = '#b4cbd3';
+  ctx.font = '10px ui-monospace, monospace';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('1.000', 6, baseline);
+  ctx.textAlign = 'center';
+  if (width > 180) ctx.fillText('Orbital phase', x(0), height - 8);
+  ctx.textAlign = 'left';
+  ctx.fillText('−0.15', left, height - 8);
+  ctx.textAlign = 'right';
+  ctx.fillText('+0.15', right, height - 8);
+  if (profile.depth > 0 && y(profile.depth) - baseline > 13) {
+    ctx.fillText((1 - profile.depth / 1e6).toFixed(profile.depth < 1000 ? 4 : 3), left - 4, y(profile.depth));
+  }
+  const random = seededRandom(profile.seed);
+  for (let i = 0; i < 38; i++) {
+    const p = ((i + random()) / 38 * 2 - 1) * PLOT_PHASE_LIMIT;
+    const scatter = (random() - 0.5) * 0.12 * span;
+    fillDisk(ctx, x(p), y(depthAt(p) + scatter), 1.15, '#528795');
+  }
+  ctx.strokeStyle = '#8be5ea';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(left, baseline);
+  for (const p of [-edge, -full, full, edge, PLOT_PHASE_LIMIT]) ctx.lineTo(x(p), y(depthAt(p)));
+  ctx.stroke();
+  if (Math.abs(phase) <= PLOT_PHASE_LIMIT) {
+    ctx.strokeStyle = '#a68554';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(phase), 5);
+    ctx.lineTo(x(phase), bottom);
+    ctx.stroke();
+    fillDisk(ctx, x(phase), y(depthAt(phase)), 2.8, '#ffcf85');
+  }
+}
+
+function drawScanWaveform(ctx, width, height, seconds) {
+  const middle = height / 2;
+  ctx.strokeStyle = '#325565';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(8, middle);
+  ctx.lineTo(width - 8, middle);
+  ctx.stroke();
+  ctx.strokeStyle = '#8be5ea';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 100; i++) {
+    const x = i / 100;
+    const t = x * TAU - seconds * 2;
+    const wave = Math.sin(7 * t) * (0.28 + 0.72 * Math.sin(1.6 * t) ** 2) + 0.16 * Math.sin(19 * t);
+    ctx.lineTo(8 + x * (width - 16), middle + wave * height * 0.29);
+  }
+  ctx.stroke();
+}
+
+function drawSystemDiagram(ctx, width, height, profile, phase, seconds) {
+  const cx = width / 2, cy = height / 2;
+  const radius = Math.min(height * 0.37, width / 7) * profile.radiusScale;
+  const [x, y, z] = orbitPosition(phase);
+  const companion = () => {
+    const dx = cx + radius * x, dy = cy - radius * y;
+    const size = radius * profile.companionRadiusRatio;
+    fillDisk(ctx, dx, dy, size, '#071018');
+    ctx.strokeStyle = profile.limbColor;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    const angle = Math.atan2(cy - dy, cx - dx);
+    ctx.arc(dx, dy, size, angle - 0.82, angle + 0.82);
+    ctx.stroke();
+  };
+  const glowRadius = radius * profile.coronaSpread;
+  const glow = ctx.createRadialGradient?.(cx, cy, radius * 0.90, cx, cy, glowRadius);
+  if (glow) {
+    glow.addColorStop(0, `${profile.coronaColor}81`);
+    glow.addColorStop(0.36, `${profile.coronaColor}28`);
+    glow.addColorStop(1, `${profile.coronaColor}00`);
+    fillDisk(ctx, cx, cy, glowRadius, glow);
+  }
+
+  ctx.strokeStyle = '#447083';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i <= 64; i++) {
+    const [px, py] = orbitPosition(i / 64);
+    ctx.lineTo(cx + radius * px, cy - radius * py);
+  }
+  ctx.stroke();
+  if (z < 0) companion();
+
+  const star = ctx.createRadialGradient?.(cx, cy, 0, cx, cy, radius);
+  star?.addColorStop(0, profile.coreColor);
+  star?.addColorStop(Math.pow(0.74, profile.limbDarkening), profile.coreColor);
+  star?.addColorStop(1, profile.limbColor);
+  fillDisk(ctx, cx, cy, radius, star ?? profile.coreColor);
+  ctx.save();
+  ctx.clip();
+  const spin = starSpin(seconds), c = Math.cos(spin), s = Math.sin(spin);
+  ctx.fillStyle = profile.spotActivity > 0 ? '#fff' : '#401008';
+  for (const spot of profile.spots) {
+    const facing = c * spot.z - s * spot.x;
+    if (facing <= 0) continue;
+    const sx = c * spot.x + s * spot.z;
+    const size = spot.radius * radius;
+    ctx.globalAlpha = Math.abs(profile.spotActivity) * facing;
+    ctx.beginPath();
+    const spotX = cx + sx * radius, spotY = cy - spot.y * radius;
+    if (ctx.ellipse) ctx.ellipse(spotX, spotY, size * facing, size, Math.atan2(-spot.y, sx), 0, TAU);
+    else ctx.arc(spotX, spotY, size * facing, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (z >= 0) companion();
+}
+
+function makeBrieferVisuals(panel) {
+  const section = addElement(panel, 'section', { className: 'cl-cupola-briefer-visuals', hidden: true });
+  section.setAttribute('aria-label', 'Target diagrams');
+  const diagram = name => {
+    const figure = addElement(section, 'figure', { className: 'cl-cupola-briefer-diagram' });
+    const canvas = addElement(figure, 'canvas', { className: `cl-cupola-briefer-${name}` });
+    canvas.setAttribute('role', 'img');
+    const caption = addElement(figure, 'figcaption', { className: 'cl-cupola-briefer-model-note' });
+    const ctx = canvas.getContext?.('2d');
+    return { figure, canvas, caption, ctx };
+  };
+  const curve = diagram('curve'), system = diagram('system');
+  let profile, scanning;
+  const draw = ({ canvas, ctx }, plot, ...args) => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!ctx || width < 90 || height < 44) return;
+    const ratio = Math.min(canvas.ownerDocument.defaultView.devicePixelRatio || 1, 2);
+    const pixelsWide = Math.round(width * ratio), pixelsHigh = Math.round(height * ratio);
+    if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+    if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+    ctx.setTransform(pixelsWide / width, 0, 0, pixelsHigh / height, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    plot(ctx, width, height, ...args);
+  };
+  return {
+    update(model, worker) {
+      const next = model?.profile;
+      const scan = Boolean(worker && !next);
+      if (next === profile && scan === scanning) return;
+      profile = next;
+      scanning = scan;
+      const hasDepth = profile && profile.depth !== null;
+      section.hidden = !profile && !scanning;
+      curve.figure.hidden = !hasDepth && !scanning;
+      system.figure.hidden = !profile;
+      const curveLabel = scanning ? 'Live scan · simulated waveform' :
+        hasDepth ? `Transit model · ${depthLabel(profile.depth)}` : '';
+      const modelLabel = profile ?
+        `Visual model · ${profile.spectralClass}-type / Rp/R★ ≈ ${profile.companionRadiusRatio.toFixed(2)}` : '';
+      curve.caption.textContent = curveLabel;
+      system.caption.textContent = profile?.depth === null ? `${modelLabel} (assumed)` : modelLabel;
+      curve.canvas.setAttribute('aria-label', hasDepth ? `${curveLabel}. Normalized flux versus orbital phase.` : curveLabel);
+      system.canvas.setAttribute('aria-label', system.caption.textContent);
+    },
+    draw(phase, seconds, scanTime) {
+      if (panel.hidden || section.hidden) return false;
+      if (scanning) draw(curve, drawScanWaveform, scanTime);
+      else if (!curve.figure.hidden) draw(curve, drawTransitCurve, profile, phase);
+      if (!system.figure.hidden) draw(system, drawSystemDiagram, profile, phase, seconds);
+      return true;
+    },
+  };
+}
+
 function makeBriefer(root, listen, actions) {
   const panel = addElement(root, 'aside', { className: 'cl-cupola-briefer', hidden: true });
   panel.setAttribute('role', 'region');
@@ -594,6 +1070,7 @@ function makeBriefer(root, listen, actions) {
     stats[key] = { item, value: addElement(item, 'dd') };
   }
   const status = addElement(panel, 'p', { className: 'cl-cupola-briefer-status' });
+  const visuals = makeBrieferVisuals(panel);
   const controls = addElement(panel, 'div', { className: 'cl-cupola-briefer-actions' });
   const buttons = {};
   for (const [key, textContent] of Object.entries({
@@ -607,7 +1084,7 @@ function makeBriefer(root, listen, actions) {
   }
   const metric = (value, unit = '') => Number.isFinite(value) ? `${value}${unit}` : MISSING;
 
-  return { panel, close, update({target, worker}, prev, next, hasPinned) {
+  return { panel, close, visuals, update({target, worker}, prev, next, hasPinned) {
     const row = worker ?? target;
     title.textContent = worker ? worker.target || MISSING : targetName(target);
     const { text, shard } = batchBadge(row.batch ?? row.cycle);
@@ -628,8 +1105,7 @@ function makeBriefer(root, listen, actions) {
       tic: metric(row.tic),
       tmag: metric(row.tmag, ' mag'),
       period: metric(row.period_days, ' d'),
-      depth: Number.isFinite(row.depth_ppm) ?
-        `${row.depth_ppm} ppm (${Number((row.depth_ppm / 1000).toPrecision(15))} ppt)` : MISSING,
+      depth: Number.isFinite(row.depth_ppm) ? depthLabel(row.depth_ppm) : MISSING,
       snr: metric(row.snr),
       lane: metric(worker?.lane),
     };
@@ -685,6 +1161,7 @@ export function mountSpaceCupola(container, options = {}) {
   canvas.setAttribute('aria-hidden', 'true');
 
   let renderer, three, sky, structure, camera, structureCamera, bezel, marker, grids, catalogue;
+  let closeUp, simulation;
   let targets = Array.isArray(options.targets) ? options.targets.filter(targetCoordinates) : [];
   let workers = Array.isArray(options.workers) ? options.workers : [];
   let tierFilter = new Set(options.tierFilter ?? FILTER_TIERS);
@@ -698,6 +1175,7 @@ export function mountSpaceCupola(container, options = {}) {
   const pixelRatio = { value: 1 };
   const focalPixels = { value: 1 };
   const time = { value: 0 };
+  const closeUpOpacity = { value: 0 };
   const gridVisible = { equatorial: false, galacticEquator: false };
   const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const pointers = new Map();
@@ -784,6 +1262,8 @@ export function mountSpaceCupola(container, options = {}) {
       control.focus({ preventScroll: true });
     }
     brieferReturnFocus = null;
+    syncVisuals();
+    requestFrame();
   }
 
   function adjacentTarget(delta) {
@@ -809,6 +1289,25 @@ export function mountSpaceCupola(container, options = {}) {
     if (wasFocused && (!canFocus(wasFocused) || !briefer.panel.contains(document.activeElement))) {
       briefer.close.focus({ preventScroll: true });
     }
+  }
+
+  function syncVisuals() {
+    const row = briefed?.worker ?? selected;
+    let worker = briefed?.worker;
+    if (!worker && row?.workerOnly) {
+      worker = workers.find(entry => entry?.stage !== 'idle' && entry?.target === targetName(row) &&
+        entry.ra_deg === row.ra_deg && entry.dec_deg === row.dec_deg);
+    }
+    const dimMarker = Boolean(row && row === selected);
+    const hasModel = row && !row.summary && ((!row.workerOnly && !worker) || depthPpm(row) !== null);
+    if (hasModel) {
+      const key = starKey(row);
+      const settings = JSON.stringify([key, row.tmag, depthPpm(row), periodDays(row)]);
+      const started = simulation && simulation.key === key ? simulation.started : animationTime;
+      const profile = simulation?.settings === settings ? simulation.profile : starProfileFor(row);
+      simulation = { target: row, key, settings, profile, started, dimMarker };
+    } else simulation = null;
+    briefer.visuals.update(simulation, worker);
   }
 
   function showBriefer(entry) {
@@ -846,6 +1345,25 @@ export function mountSpaceCupola(container, options = {}) {
     previousTime = null;
   }
 
+  function syncProjection(view = state.getState()) {
+    if (!renderer) return;
+    look.set(...view.direction);
+    camera.lookAt(look);
+    camera.fov = view.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const yaw = Math.sin((view.raDeg - HOME.raDeg) * DEG);
+    const pitch = Math.sin((view.decDeg - HOME.decDeg) * DEG);
+    const lean = clamp((HOME.fov - view.fov) / (HOME.fov - MIN_FOV), 0, 1);
+    const distance = BEZEL_DISTANCE - 0.22 * lean;
+    const halfHeight = Math.tan(BEZEL_FOV * DEG / 2) * distance;
+    bezel.scale.set(halfHeight * structureCamera.aspect, halfHeight, 1);
+    bezel.position.set(-yaw * bezel.scale.x * 0.006, -pitch * bezel.scale.y * 0.007, -distance);
+    bezel.rotation.set(pitch * 0.010, yaw * 0.012, yaw * 0.003);
+    bezel.updateMatrixWorld();
+  }
+
   function resize() {
     width = root.clientWidth;
     height = root.clientHeight;
@@ -859,8 +1377,7 @@ export function mountSpaceCupola(container, options = {}) {
       renderer.setSize(width, height, false);
       camera.aspect = structureCamera.aspect = width / height;
       structureCamera.updateProjectionMatrix();
-      const halfHeight = Math.tan(BEZEL_FOV * DEG / 2) * BEZEL_DISTANCE;
-      bezel.scale.set(halfHeight * structureCamera.aspect, halfHeight, 1);
+      syncProjection();
     }
     requestFrame();
   }
@@ -873,30 +1390,27 @@ export function mountSpaceCupola(container, options = {}) {
     const cameraChanged = state.getState().moving;
     const moving = state.step(dt, reduced);
     const view = state.getState();
-    hud.camera.textContent = `RA ${view.raDeg.toFixed(2)}°   DEC ${view.decDeg >= 0 ? '+' : ''}${view.decDeg.toFixed(2)}°   FOV ${view.fov.toFixed(1)}°`;
+    if (!reduced) animationTime += dt;
+    time.value = reduced ? 0.59 : animationTime;
+    const seconds = simulation && !reduced ? animationTime - simulation.started : 0;
+    const phase = simulation ? phaseAt(simulation.profile, seconds) : 0;
+    const animateDiagrams = briefer.visuals.draw(phase, seconds, time.value);
+    let showingModel = false;
 
     if (renderer) {
-      look.set(...view.direction);
-      camera.lookAt(look);
-      camera.fov = view.fov;
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld();
+      syncProjection(view);
       focalPixels.value = height * pixelRatio.value / (2 * Math.tan(view.fov * DEG / 2));
-      if (!reduced) animationTime += dt;
-      time.value = reduced ? 0.59 : animationTime;
-      const yaw = Math.sin((view.raDeg - HOME.raDeg) * DEG);
-      const pitch = Math.sin((view.decDeg - HOME.decDeg) * DEG);
-      const lean = clamp((HOME.fov - view.fov) / (HOME.fov - MIN_FOV), 0, 1);
-      bezel.position.set(-yaw * bezel.scale.x * 0.018, -pitch * bezel.scale.y * 0.018,
-        -BEZEL_DISTANCE + 0.22 * lean);
-      bezel.rotation.set(pitch * 0.032, yaw * 0.037, yaw * 0.008);
+      showingModel = closeUp.update(simulation, view.fov, phase, seconds);
       renderer.clear();
       renderer.render(sky, camera);
       renderer.clearDepth();
       renderer.render(structure, structureCamera);
       if (previousCursor && pointers.size === 0 && cameraChanged) updateHover(previousCursor);
     }
-    if (!reduced && (moving || activeBeacons)) {
+    const cameraReadout = `RA ${view.raDeg.toFixed(2)}°   DEC ${view.decDeg >= 0 ? '+' : ''}${view.decDeg.toFixed(2)}°   FOV ${view.fov.toFixed(1)}°`;
+    const readout = showingModel ? `${cameraReadout}   ·   VISUAL MODEL` : cameraReadout;
+    if (hud.camera.textContent !== readout) hud.camera.textContent = readout;
+    if (!reduced && (moving || activeBeacons || showingModel || animateDiagrams)) {
       previousTime = now;
       requestFrame();
     } else previousTime = null;
@@ -922,6 +1436,7 @@ export function mountSpaceCupola(container, options = {}) {
     if (hud.picker.value !== value) hud.picker.value = value;
     if (marker) activeBeacons = fillMarkers(three, marker, markers, selected, selectedLane);
     syncBriefer();
+    syncVisuals();
     if (previousCursor && pointers.size === 0) updateHover(previousCursor);
     requestFrame();
   }
@@ -1176,7 +1691,7 @@ export function mountSpaceCupola(container, options = {}) {
     disposeScene(structure);
     renderer?.dispose();
     renderer?.forceContextLoss();
-    renderer = sky = structure = marker = grids = bezel = catalogue = null;
+    renderer = sky = structure = marker = grids = bezel = catalogue = closeUp = simulation = null;
     pointers.clear();
     if (restoreFocus) priorFocus?.focus?.({ preventScroll: true });
   }
@@ -1201,8 +1716,9 @@ export function mountSpaceCupola(container, options = {}) {
       renderer.setClearColor(0x04080d);
       sky = new three.Scene();
       structure = new three.Scene();
-      camera = new three.PerspectiveCamera(HOME.fov, 1, 0.1, 1600);
-      structureCamera = new three.PerspectiveCamera(BEZEL_FOV, 1, 0.1, 20);
+      const aspect = width > 0 && height > 0 ? width / height : 1;
+      camera = new three.PerspectiveCamera(HOME.fov, aspect, 0.1, 1600);
+      structureCamera = new three.PerspectiveCamera(BEZEL_FOV, aspect, 0.1, 20);
       look = new three.Vector3();
       raycaster = new three.Raycaster();
       pixel = new three.Vector2();
@@ -1216,9 +1732,11 @@ export function mountSpaceCupola(container, options = {}) {
         sky.add(grid);
       }
       sky.add(...buildCatalogue(three, catalogue, pixelRatio, focalPixels));
-      marker = points(three, {}, MARKER_VERTEX, MARKER_FRAGMENT, { pixelRatio, time });
+      marker = points(three, {}, MARKER_VERTEX, MARKER_FRAGMENT, { pixelRatio, time, closeUpOpacity });
       marker.renderOrder = 4;
-      sky.add(marker);
+      closeUp = buildCloseUpSystem(three, camera, closeUpOpacity);
+      sky.add(marker, closeUp.group);
+      syncProjection();
       refreshMarkers();
       hud.status.textContent = '';
       resize();

@@ -917,7 +917,7 @@ body.cl-page .skip:focus {
   top: clamp(3.5rem, 8vh, 5rem);
   right: clamp(.75rem, 3vw, 2rem);
   bottom: clamp(3.75rem, 9vh, 5.5rem);
-  width: min(22.5rem, calc(100vw - 1.5rem));
+  width: min(22.5rem, 36vw);
   z-index: 4;
   box-sizing: border-box;
   display: flex;
@@ -1040,6 +1040,38 @@ body.cl-page .skip:focus {
   border-inline-start: 2px solid var(--cl-cupola-amber);
 }
 
+.cl-cupola-briefer-visuals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .45rem;
+}
+
+.cl-cupola-briefer-diagram {
+  min-width: 0;
+  margin: 0;
+  padding: .25rem;
+  background: #071018;
+  border: 1px solid rgba(125, 208, 214, .30);
+  border-radius: 4px;
+}
+
+.cl-cupola-briefer-curve,
+.cl-cupola-briefer-system {
+  display: block;
+  width: 100%;
+  background-color: #071018;
+}
+
+.cl-cupola-briefer-curve { height: 5.5rem; }
+.cl-cupola-briefer-system { height: 5rem; }
+
+.cl-cupola-briefer-model-note {
+  padding: .25rem .4rem .15rem;
+  color: var(--cl-cupola-muted);
+  font-size: .6875rem;
+  line-height: 1.35;
+}
+
 .cl-cupola-briefer-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1114,8 +1146,13 @@ body.cl-page .skip:focus {
     left: .75rem;
     right: .75rem;
     width: auto;
-    max-height: 46vh;
+    max-height: max(6rem, calc(42vh - clamp(3.75rem, 9vh, 5.5rem)));
   }
+}
+
+@media (min-width: 480px) and (max-width: 720px) {
+  .cl-cupola-briefer-visuals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cl-cupola-briefer-system { height: 5.5rem; }
 }
 
 @media (max-width: 520px) {
@@ -1214,6 +1251,9 @@ body.cl-page .skip:focus {
     border-color: CanvasText;
     box-shadow: none;
   }
+  .cl-cupola-briefer-diagram { background: Canvas; border-color: CanvasText; }
+  .cl-cupola-briefer-model-note { color: CanvasText; }
+  .cl-cupola-briefer-curve, .cl-cupola-briefer-system { forced-color-adjust: none; }
   .cl-cupola-briefer-badge[data-shard], .cl-cupola-briefer-tiers .reached { border-color: CanvasText; }
   .cl-cupola-briefer-tiers .unreached { color: GrayText; border-color: GrayText; }
   .cl-cupola-briefer-tiers .current {
