@@ -27,7 +27,21 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 2,
+      "energy": 0.32,
+      "rubato": 0.13,
+      "duration_s": 66.667,
+      "cut_duration_s": 33.46,
+      "cut_points_s": [
+        0.0,
+        10.639,
+        22.111,
+        32.99,
+        44.251,
+        55.571
+      ],
       "base": "cygnus-nocturne",
+      "cut_base": "cygnus-nocturne-cut",
       "midi": "cygnus-nocturne.mid",
       "musicxml": "cygnus-nocturne.musicxml"
     },
@@ -46,7 +60,22 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 4,
+      "energy": 0.78,
+      "rubato": 0.07,
+      "duration_s": 51.807,
+      "cut_duration_s": 17.337,
+      "cut_points_s": [
+        0.0,
+        8.448,
+        17.236,
+        25.773,
+        34.471,
+        43.111,
+        47.268
+      ],
       "base": "sirius-light-of-heaven",
+      "cut_base": "sirius-light-of-heaven-cut",
       "midi": "sirius-light-of-heaven.mid",
       "musicxml": "sirius-light-of-heaven.musicxml"
     },
@@ -65,7 +94,21 @@
         1.49831,
         1.7818
       ],
+      "key_pc": 6,
+      "energy": 0.22,
+      "rubato": 0.14,
+      "duration_s": 55.738,
+      "cut_duration_s": 24.92,
+      "cut_points_s": [
+        0.0,
+        13.405,
+        17.008,
+        27.384,
+        33.98,
+        41.928
+      ],
       "base": "pleiades-seven-sisters",
+      "cut_base": "pleiades-seven-sisters-cut",
       "midi": "pleiades-seven-sisters.mid",
       "musicxml": "pleiades-seven-sisters.musicxml"
     },
@@ -84,7 +127,19 @@
         1.49831,
         1.5874
       ],
+      "key_pc": 0,
+      "energy": 0.44,
+      "rubato": 0.12,
+      "duration_s": 67.787,
+      "cut_duration_s": 34.287,
+      "cut_points_s": [
+        0.0,
+        16.712,
+        33.723,
+        51.0
+      ],
       "base": "betelgeuse-dying-ember",
+      "cut_base": "betelgeuse-dying-ember-cut",
       "midi": "betelgeuse-dying-ember.mid",
       "musicxml": "betelgeuse-dying-ember.musicxml"
     },
@@ -103,7 +158,21 @@
         1.49831,
         1.7818
       ],
+      "key_pc": 7,
+      "energy": 0.66,
+      "rubato": 0.06,
+      "duration_s": 65.691,
+      "cut_duration_s": 32.638,
+      "cut_points_s": [
+        0.0,
+        12.905,
+        26.224,
+        39.285,
+        52.504,
+        58.862
+      ],
       "base": "andromeda-chained-void",
+      "cut_base": "andromeda-chained-void-cut",
       "midi": "andromeda-chained-void.mid",
       "musicxml": "andromeda-chained-void.musicxml"
     },
@@ -122,7 +191,21 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 9,
+      "energy": 0.36,
+      "rubato": 0.12,
+      "duration_s": 59.337,
+      "cut_duration_s": 29.774,
+      "cut_points_s": [
+        0.0,
+        9.505,
+        19.688,
+        29.39,
+        39.399,
+        49.462
+      ],
       "base": "vega-northern-harp",
+      "cut_base": "vega-northern-harp-cut",
       "midi": "vega-northern-harp.mid",
       "musicxml": "vega-northern-harp.musicxml"
     },
@@ -141,7 +224,21 @@
         1.49831,
         1.7818
       ],
+      "key_pc": 11,
+      "energy": 0.58,
+      "rubato": 0.09,
+      "duration_s": 41.989,
+      "cut_duration_s": 21.053,
+      "cut_points_s": [
+        0.0,
+        6.799,
+        13.949,
+        20.852,
+        27.909,
+        35.002
+      ],
       "base": "cassiopeia-circumpolar-crown",
+      "cut_base": "cassiopeia-circumpolar-crown-cut",
       "midi": "cassiopeia-circumpolar-crown.mid",
       "musicxml": "cassiopeia-circumpolar-crown.musicxml"
     },
@@ -160,9 +257,120 @@
         1.41421,
         1.49831
       ],
+      "key_pc": 4,
+      "energy": 0.48,
+      "rubato": 0.11,
+      "duration_s": 56.694,
+      "cut_duration_s": 30.9,
+      "cut_points_s": [
+        0.0,
+        10.962,
+        22.582,
+        33.628,
+        42.278,
+        45.254,
+        53.482
+      ],
       "base": "orion-nebula-forge",
+      "cut_base": "orion-nebula-forge-cut",
       "midi": "orion-nebula-forge.mid",
       "musicxml": "orion-nebula-forge.musicxml"
+    },
+    {
+      "id": "altair-aquila-crossing",
+      "group": "celestial_lore",
+      "title": "Altair, Aquila Crossing",
+      "genre": "Polymetric Experimental",
+      "mode": "B Lydian",
+      "bpm": 108,
+      "root_hz": 493.88,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "key_pc": 11,
+      "energy": 0.68,
+      "rubato": 0.06,
+      "duration_s": 61.548,
+      "cut_duration_s": 24.736,
+      "cut_points_s": [
+        0.0,
+        12.2,
+        24.6,
+        36.812,
+        49.196,
+        52.23
+      ],
+      "base": "altair-aquila-crossing",
+      "cut_base": "altair-aquila-crossing-cut",
+      "midi": "altair-aquila-crossing.mid",
+      "musicxml": "altair-aquila-crossing.musicxml"
+    },
+    {
+      "id": "lyra-celestial-pendulum",
+      "group": "celestial_lore",
+      "title": "Lyra, Celestial Pendulum",
+      "genre": "Rubato Spectral",
+      "mode": "E Dorian/Whole-Tone",
+      "bpm": 70,
+      "root_hz": 659.25,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.41421,
+        1.7818
+      ],
+      "key_pc": 4,
+      "energy": 0.34,
+      "rubato": 0.14,
+      "duration_s": 98.775,
+      "cut_duration_s": 50.0,
+      "cut_points_s": [
+        0.0,
+        24.365,
+        49.107,
+        74.366
+      ],
+      "base": "lyra-celestial-pendulum",
+      "cut_base": "lyra-celestial-pendulum-cut",
+      "midi": "lyra-celestial-pendulum.mid",
+      "musicxml": "lyra-celestial-pendulum.musicxml"
+    },
+    {
+      "id": "draco-polar-drift",
+      "group": "celestial_lore",
+      "title": "Draco, Polar Drift",
+      "genre": "Octatonic Nocturne",
+      "mode": "G Phrygian",
+      "bpm": 80,
+      "root_hz": 783.99,
+      "scale_ratios": [
+        1,
+        1.05946,
+        1.18921,
+        1.49831,
+        1.5874
+      ],
+      "key_pc": 7,
+      "energy": 0.5,
+      "rubato": 0.11,
+      "duration_s": 73.397,
+      "cut_duration_s": 41.321,
+      "cut_points_s": [
+        0.0,
+        18.167,
+        36.593,
+        54.955,
+        59.488
+      ],
+      "base": "draco-polar-drift",
+      "cut_base": "draco-polar-drift-cut",
+      "midi": "draco-polar-drift.mid",
+      "musicxml": "draco-polar-drift.musicxml"
     },
     {
       "id": "neon-endless-dreamer",
@@ -179,7 +387,23 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 2,
+      "energy": 0.86,
+      "rubato": 0.04,
+      "duration_s": 65.248,
+      "cut_duration_s": 16.361,
+      "cut_points_s": [
+        0.0,
+        8.066,
+        16.244,
+        24.478,
+        32.592,
+        40.731,
+        48.953,
+        57.074
+      ],
       "base": "neon-endless-dreamer",
+      "cut_base": "neon-endless-dreamer-cut",
       "midi": "neon-endless-dreamer.mid",
       "musicxml": "neon-endless-dreamer.musicxml"
     },
@@ -198,7 +422,21 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 9,
+      "energy": 0.62,
+      "rubato": 0.1,
+      "duration_s": 57.955,
+      "cut_duration_s": 23.379,
+      "cut_points_s": [
+        0.0,
+        11.409,
+        23.146,
+        34.576,
+        46.288,
+        51.767
+      ],
       "base": "opus-vaulted-choir",
+      "cut_base": "opus-vaulted-choir-cut",
       "midi": "opus-vaulted-choir.mid",
       "musicxml": "opus-vaulted-choir.musicxml"
     },
@@ -217,7 +455,23 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 7,
+      "energy": 0.9,
+      "rubato": 0.035,
+      "duration_s": 60.128,
+      "cut_duration_s": 15.071,
+      "cut_points_s": [
+        0.0,
+        7.443,
+        14.977,
+        22.555,
+        30.038,
+        37.54,
+        45.11,
+        52.598
+      ],
       "base": "astra-zenith-throne",
+      "cut_base": "astra-zenith-throne-cut",
       "midi": "astra-zenith-throne.mid",
       "musicxml": "astra-zenith-throne.musicxml"
     },
@@ -236,14 +490,28 @@
         1.49831,
         1.5874
       ],
+      "key_pc": 1,
+      "energy": 0.54,
+      "rubato": 0.1,
+      "duration_s": 51.406,
+      "cut_duration_s": 28.962,
+      "cut_points_s": [
+        0.0,
+        12.716,
+        25.454,
+        31.646,
+        38.501,
+        41.678
+      ],
       "base": "s1-veiled-deity",
+      "cut_base": "s1-veiled-deity-cut",
       "midi": "s1-veiled-deity.mid",
       "musicxml": "s1-veiled-deity.musicxml"
     },
     {
       "id": "sol-solar-loom",
       "group": "frontier_deities",
-      "title": "Sol, Sovereign of the Solar Loom",
+      "title": "Sol, Solar Loom",
       "genre": "Solar Synthwave",
       "mode": "F# Lydian",
       "bpm": 122,
@@ -255,14 +523,30 @@
         1.49831,
         1.88775
       ],
+      "key_pc": 6,
+      "energy": 0.84,
+      "rubato": 0.04,
+      "duration_s": 63.109,
+      "cut_duration_s": 15.824,
+      "cut_points_s": [
+        0.0,
+        7.801,
+        15.711,
+        23.675,
+        31.524,
+        39.395,
+        47.348,
+        55.203
+      ],
       "base": "sol-solar-loom",
+      "cut_base": "sol-solar-loom-cut",
       "midi": "sol-solar-loom.mid",
       "musicxml": "sol-solar-loom.musicxml"
     },
     {
       "id": "terra-silent-lattice",
       "group": "frontier_deities",
-      "title": "Terra, Architect of the Silent Lattice",
+      "title": "Terra, Silent Lattice",
       "genre": "Glass Suspense",
       "mode": "C Dorian",
       "bpm": 68,
@@ -274,14 +558,26 @@
         1.49831,
         1.7818
       ],
+      "key_pc": 0,
+      "energy": 0.28,
+      "rubato": 0.13,
+      "duration_s": 72.45,
+      "cut_duration_s": 36.663,
+      "cut_points_s": [
+        0.0,
+        17.863,
+        36.03,
+        54.526
+      ],
       "base": "terra-silent-lattice",
+      "cut_base": "terra-silent-lattice-cut",
       "midi": "terra-silent-lattice.mid",
       "musicxml": "terra-silent-lattice.musicxml"
     },
     {
-      "id": "flash-glass-meridian",
+      "id": "ds41-glass-meridian",
       "group": "frontier_deities",
-      "title": "Flash, Herald of the Glass Meridian",
+      "title": "DS4.1, Glass Meridian",
       "genre": "Kinetic Matrix",
       "mode": "A Lydian",
       "bpm": 132,
@@ -293,9 +589,126 @@
         1.49831,
         1.88775
       ],
-      "base": "flash-glass-meridian",
-      "midi": "flash-glass-meridian.mid",
-      "musicxml": "flash-glass-meridian.musicxml"
+      "key_pc": 9,
+      "energy": 0.92,
+      "rubato": 0.035,
+      "duration_s": 58.306,
+      "cut_duration_s": 14.615,
+      "cut_points_s": [
+        0.0,
+        7.218,
+        14.523,
+        21.872,
+        29.128,
+        36.402,
+        43.743,
+        51.004
+      ],
+      "base": "ds41-glass-meridian",
+      "cut_base": "ds41-glass-meridian-cut",
+      "midi": "ds41-glass-meridian.mid",
+      "musicxml": "ds41-glass-meridian.musicxml"
+    },
+    {
+      "id": "cygnus-event-horizon",
+      "group": "frontier_deities",
+      "title": "Cygnus, Event Horizon",
+      "genre": "Polyrhythmic Synth",
+      "mode": "D Phrygian Dominant",
+      "bpm": 98,
+      "root_hz": 587.33,
+      "scale_ratios": [
+        1,
+        1.05946,
+        1.25992,
+        1.49831,
+        1.5874
+      ],
+      "key_pc": 2,
+      "energy": 0.76,
+      "rubato": 0.055,
+      "duration_s": 51.705,
+      "cut_duration_s": 17.289,
+      "cut_points_s": [
+        0.0,
+        8.473,
+        12.737,
+        17.227,
+        25.811,
+        34.432,
+        43.099
+      ],
+      "base": "cygnus-event-horizon",
+      "cut_base": "cygnus-event-horizon-cut",
+      "midi": "cygnus-event-horizon.mid",
+      "musicxml": "cygnus-event-horizon.musicxml"
+    },
+    {
+      "id": "kepler-orbital-resonance",
+      "group": "frontier_deities",
+      "title": "Kepler, Orbital Resonance",
+      "genre": "Phase Jazz-Synth",
+      "mode": "C Lydian",
+      "bpm": 114,
+      "root_hz": 523.25,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "key_pc": 0,
+      "energy": 0.68,
+      "rubato": 0.06,
+      "duration_s": 63.526,
+      "cut_duration_s": 21.245,
+      "cut_points_s": [
+        0.0,
+        10.395,
+        15.636,
+        21.164,
+        31.71,
+        42.297,
+        52.955
+      ],
+      "base": "kepler-orbital-resonance",
+      "cut_base": "kepler-orbital-resonance-cut",
+      "midi": "kepler-orbital-resonance.mid",
+      "musicxml": "kepler-orbital-resonance.musicxml"
+    },
+    {
+      "id": "aether-zero-kelvin",
+      "group": "frontier_deities",
+      "title": "Aether, Zero Kelvin",
+      "genre": "Cryo Micro-Rubato",
+      "mode": "F# Lydian",
+      "bpm": 64,
+      "root_hz": 739.99,
+      "scale_ratios": [
+        1,
+        1.12246,
+        1.25992,
+        1.49831,
+        1.88775
+      ],
+      "key_pc": 6,
+      "energy": 0.26,
+      "rubato": 0.15,
+      "duration_s": 69.061,
+      "cut_duration_s": 34.678,
+      "cut_points_s": [
+        0.0,
+        10.936,
+        22.884,
+        34.109,
+        45.808,
+        57.562
+      ],
+      "base": "aether-zero-kelvin",
+      "cut_base": "aether-zero-kelvin-cut",
+      "midi": "aether-zero-kelvin.mid",
+      "musicxml": "aether-zero-kelvin.musicxml"
     }
   ]
 }

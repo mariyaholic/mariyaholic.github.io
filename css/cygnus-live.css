@@ -274,11 +274,24 @@ body.cl-page .skip:focus {
   background: var(--cl-deck);
 }
 .cl-console .cl-track-select {
-  max-width: 13.5rem;
+  width: 100%;
+  max-width: 100%;
   color: var(--cl-ink);
-  font-size: .6875rem;
+  font-size: .72rem;
   text-transform: none;
   letter-spacing: .02em;
+}
+.cl-kofi-link {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  flex-shrink: 0;
+}
+.cl-kofi-img {
+  display: block;
+  height: 36px;
+  width: auto;
+  border: 0;
 }
 .cl-speed { display: flex; gap: 1px; align-items: center; text-transform: none; }
 .cl-console .cl-play { min-width: 1.875rem; padding-inline: .25rem; }
@@ -334,7 +347,128 @@ body.cl-page .skip:focus {
 }
 .cl-grid-panels > * { min-width: 0; }
 .cl-hero-deck { align-items: start; }
+.cl-hero-left {
+  display: grid;
+  gap: 1.125rem;
+  min-width: 0;
+}
 .cl-lower-deck { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); }
+
+.cl-synth-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+.cl-console .cl-radio-toggle[aria-pressed="true"] {
+  color: var(--cl-cyan);
+  border-color: rgba(108, 205, 220, .6);
+  background: rgba(108, 205, 220, .12);
+}
+.cl-console .cl-mix-switch button {
+  padding: .25rem .45rem;
+  font-size: .625rem;
+}
+.cl-console .cl-radio-next {
+  color: var(--cl-amber);
+  border-color: rgba(232, 162, 59, .45);
+  white-space: nowrap;
+}
+.cl-synth-body {
+  display: grid;
+  gap: .6rem;
+}
+.cl-synth-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(10rem, .85fr);
+  gap: .75rem;
+  align-items: stretch;
+}
+.cl-synth-info {
+  display: grid;
+  gap: .32rem;
+  align-content: start;
+  min-width: 0;
+}
+.cl-radio-meta, .cl-radio-queue {
+  margin: 0;
+  font-size: .65rem;
+  letter-spacing: .04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-radio-meta { color: var(--cl-muted); text-transform: uppercase; }
+.cl-radio-queue { color: var(--cl-mint); }
+.cl-synth-viz {
+  height: 4.1rem;
+  overflow: hidden;
+}
+.cl-synth-viz canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cl-eq-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.cl-synth-label {
+  color: var(--cl-muted);
+  font-size: .625rem;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.cl-eq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+.cl-console .cl-eq-presets button {
+  min-height: 1.45rem;
+  padding: .18rem .46rem;
+  font-size: .625rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+.cl-console .cl-eq-presets button[aria-pressed="true"] {
+  color: var(--cl-bg);
+  background: var(--cl-cyan);
+  border-color: var(--cl-cyan);
+}
+.cl-synth-knobs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .65rem;
+}
+.cl-synth-knob {
+  display: grid;
+  gap: .2rem;
+  min-width: 0;
+}
+.cl-synth-knob-head {
+  display: flex;
+  justify-content: space-between;
+  gap: .35rem;
+  font-size: .625rem;
+  letter-spacing: .07em;
+  color: var(--cl-muted);
+  text-transform: uppercase;
+}
+.cl-synth-knob-val {
+  color: var(--cl-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cl-synth-knob input[type="range"] {
+  width: 100%;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--cl-mint);
+  cursor: pointer;
+}
 
 .cl-surface {
   position: relative;
