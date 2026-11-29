@@ -1,8 +1,10 @@
 const DEG = Math.PI / 180;
 const SKY_RADIUS = 880;
 const HOME = { raDeg: 270, decDeg: 66.56, fov: 58 };
-const MIN_FOV = 18;
+const MIN_FOV = 4;
 const MAX_FOV = 95;
+const TARGET_FOV = 14;
+const ZOOM_IN = 0.55;
 const MAX_DEC = 89.9;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const wrapRa = value => ((value % 360) + 360) % 360;
@@ -76,8 +78,11 @@ export function createCupolaState() {
   }
 
   return {
-    getState: () => ({ raDeg, decDeg, fov, direction: direction.slice(), moving: moving() }),
-    flyTo: (ra, dec) => aim(ra, dec, false),
+    getState: () => ({ raDeg, decDeg, fov, goalFov, direction: direction.slice(), moving: moving() }),
+    flyTo(ra, dec, fov) {
+      aim(ra, dec, false);
+      setFov(fov);
+    },
     slew: (deltaRa, deltaDec) => aim(goalRa + deltaRa, goalDec + deltaDec, true),
     setFov,
     zoom: factor => { if (factor > 0 && Number.isFinite(factor)) setFov(goalFov * factor); },
@@ -367,44 +372,87 @@ const BEZEL_DISTANCE = 3.4;
 
 function buildBezel(three) {
   const frame = new three.Group();
-  const bevel = new three.MeshStandardMaterial({ color: 0x283644, roughness: 0.43, metalness: 0.72, side: three.DoubleSide });
-  const lip = new three.MeshStandardMaterial({ color: 0x101920, roughness: 0.66, metalness: 0.49, side: three.DoubleSide });
-  const seam = new three.MeshBasicMaterial({ color: 0x070b0e, side: three.DoubleSide });
-  const band = (inner, outer, material) => {
+  frame.name = 'Cupola deck';
+  const metal = (color, roughness, metalness) =>
+    new three.MeshStandardMaterial({ color, roughness, metalness, side: three.DoubleSide });
+  const bulkhead = metal(0x33434f, 0.61, 0.32);
+  const chamfer = metal(0x637781, 0.42, 0.55);
+  const gasket = metal(0x101a20, 0.82, 0.18);
+  const console = metal(0x435762, 0.56, 0.36);
+  const rail = metal(0x73838a, 0.36, 0.64);
+  const amber = new three.MeshBasicMaterial({ color: 0xffbb68 });
+  const cyan = new three.MeshBasicMaterial({ color: 0x63cfd6 });
+  const glazing = new three.MeshBasicMaterial({
+    color: 0x8ce2ec, opacity: 0.075, transparent: true, depthWrite: false, side: three.DoubleSide,
+  });
+  const mesh = (name, geometry, material) => {
+    const part = new three.Mesh(geometry, material);
+    part.name = name;
+    frame.add(part);
+    return part;
+  };
+  const band = (name, inner, outer, material) => {
     const vertices = [], indices = [];
+    const count = OPENING.length;
     for (const [scale, depth] of [inner, outer]) {
       for (const [x, y] of OPENING) vertices.push(x * scale, y * scale, depth);
     }
-    for (let i = 0; i < OPENING.length; i++) {
-      const next = (i + 1) % OPENING.length;
-      indices.push(i, next, i + 8, next, next + 8, i + 8);
+    for (let i = 0; i < count; i++) {
+      const next = (i + 1) % count;
+      indices.push(i, next, i + count, next, next + count, i + count);
     }
     const geometry = setAttributes(three, new three.BufferGeometry(), { position: [vertices, 3] });
     geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    frame.add(new three.Mesh(geometry, material));
+    const faces = geometry.toNonIndexed();
+    geometry.dispose();
+    faces.computeVertexNormals();
+    mesh(name, faces, material);
   };
-  band([0.99, -0.04], [1.025, 0.10], lip);
-  band([1.025, 0.10], [1.075, 0.18], bevel);
-  band([1.075, 0.18], [1.50, 0.32], seam);
+  const box = (name, material, size, position, tilt = 0) => {
+    const part = mesh(name, new three.BoxGeometry(...size), material);
+    part.position.set(...position);
+    part.rotation.x = tilt;
+    return part;
+  };
+  const beam = (name, material, from, to, width, depth) => {
+    const start = new three.Vector3(...from);
+    const delta = new three.Vector3(...to).sub(start);
+    const length = delta.length();
+    const part = box(name, material, [width, length, depth], start.addScaledVector(delta, 0.5).toArray());
+    part.quaternion.setFromUnitVectors(new three.Vector3(0, 1, 0), delta.normalize());
+  };
+  band('Panoramic glass rim', [0.72, -0.36], [0.75, -0.36], glazing);
+  band('Panoramic window gasket', [0.75, -0.36], [0.765, -0.29], gasket);
+  band('Panoramic window chamfer', [0.765, -0.29], [0.802, -0.19], chamfer);
+  band('Panoramic window flange', [0.802, -0.19], [0.831, -0.17], bulkhead);
+  band('Observation pane glass rims', [0.96, 0.14], [0.986, 0.14], glazing);
+  band('Observation pane gaskets', [0.986, 0.14], [1.017, 0.23], gasket);
+  band('Inner bulkhead chamfer', [1.017, 0.23], [1.11, 0.57], chamfer);
+  band('Inner bulkhead walls', [1.11, 0.57], [1.55, 0.97], bulkhead);
 
-  const rails = [], lamps = [], braces = [];
-  for (let i = 0; i < OPENING.length; i++) {
-    const [x1, y1] = OPENING[i];
-    const [x2, y2] = OPENING[(i + 1) % OPENING.length];
-    rails.push(x1 * 1.013, y1 * 1.013, 0.05, x2 * 1.013, y2 * 1.013, 0.05);
-    for (const t of [0.08, 0.92]) {
-      const x = x1 + (x2 - x1) * t;
-      const y = y1 + (y2 - y1) * t;
-      lamps.push(x * 1.02, y * 1.02, 0.10, x * 1.05, y * 1.05, 0.16);
-    }
-    braces.push(x1 * 1.07, y1 * 1.07, 0.18, x1 * 1.31, y1 * 1.31, 0.30);
+  for (const [x, y] of OPENING) {
+    const at = (scale, z) => [x * scale, y * scale, z];
+    beam('Radial mullion', gasket, at(0.78, -0.24), at(1.13, 0.53), 0.075, 0.10);
+    beam('Mullion face', console, at(0.81, -0.16), at(1.12, 0.60), 0.048, 0.085);
+    beam('Instrument trim', cyan, at(0.86, 0.00), at(0.94, 0.19), 0.006, 0.021);
   }
-  frame.add(
-    lineSegments(three, rails, 0x668b94, 0.52),
-    lineSegments(three, lamps, 0xcaa372, 0.82),
-    lineSegments(three, braces, 0x415662, 0.75),
-  );
+
+  box('Angled console sill', console, [1.87, 0.16, 0.51], [0, -0.75, 0.38], 0.31);
+  box('Grab rail recess', gasket, [1.53, 0.122, 0.13], [0, -0.743, 0.54], 0.31);
+  box('Sill leading edge', chamfer, [1.94, 0.046, 0.17], [0, -0.818, 0.64], 0.31);
+  const handle = mesh('Cylindrical grab rail', new three.CylinderGeometry(0.020, 0.022, 1.33, 16), rail);
+  handle.rotation.z = Math.PI / 2;
+  handle.position.set(0, -0.716, 0.65);
+  for (const x of [-0.64, 0, 0.64]) {
+    box('Grab rail mounting bracket', chamfer, [0.056, 0.070, 0.145], [x, -0.737, 0.591]);
+  }
+  for (const x of [-0.465, -0.16, 0.16, 0.465]) {
+    box('Recessed lamp housing', gasket, [0.25, 0.034, 0.026], [x, -0.677, 0.477], 0.31);
+    box('Amber strip lamp', amber, [0.206, 0.009, 0.009], [x, -0.672, 0.491], 0.31);
+  }
+  const bounce = new three.PointLight(0xffaf66, 2.6, 3.6);
+  bounce.position.set(0, -0.61, 1.05);
+  frame.add(bounce);
   return frame;
 }
 
@@ -422,11 +470,12 @@ function makeHud(root, listen, close, slew, toggle) {
     gap: '6px 12px', maxWidth: '92%', pointerEvents: 'none',
   };
   const buttonStyle = {
-    background: '#0a121be8', color: '#b9dadd', border: '1px solid #46636b',
     padding: '6px 9px', cursor: 'pointer', font: 'inherit', pointerEvents: 'auto', letterSpacing: '.04em',
   };
   const button = (parent, text, action) => {
-    const control = addElement(parent, 'button', { type: 'button', textContent: text }, buttonStyle);
+    const control = addElement(parent, 'button', {
+      className: 'cl-cupola-hud-button', type: 'button', textContent: text,
+    }, buttonStyle);
     listen(control, 'click', action);
     return control;
   };
@@ -469,12 +518,111 @@ function makeHud(root, listen, close, slew, toggle) {
   return { exit, camera, toggles, picker, tooltip, pinned, status };
 }
 
+const MISSING = '—';
+const TIERS = ['T0', 'T1', 'T2', 'T3', 'T4'];
+const signed = value => value < 0 || Object.is(value, -0) ? '−' : '+';
+const targetName = target => target.name || target.slug || (target.tic != null ? `TIC ${target.tic}` : MISSING);
+
+function batchBadge(batch) {
+  const suffix = /-b(\d+)$/.exec(batch ?? '');
+  if (!suffix) return { text: batch ? `[${batch}]` : MISSING };
+  const number = Number(suffix[1]);
+  return number >= 100 ? { text: `[C${number - 100}]`, shard: 'colab' } :
+    { text: `[${suffix[1].padStart(2, '0')}]`, shard: 'cloud' };
+}
+
 function targetLabel(target) {
-  const suffix = /-b(\d+)$/.exec(target.batch ?? '');
-  const number = Number(suffix?.[1]);
-  const batch = suffix ? (number >= 100 ? `C${number - 100}` : suffix[1].padStart(2, '0')) : target.batch;
-  const name = target.name || target.slug || `TIC ${target.tic}`;
-  return [batch && `[${batch}]`, name, target.tier].filter(Boolean).join(' ');
+  return [target.batch && batchBadge(target.batch).text, targetName(target), target.tier].filter(Boolean).join(' ');
+}
+
+function sexagesimal(value, hours = false) {
+  const tenths = Math.round(Math.abs(value) * 36000);
+  const leading = Math.floor(tenths / 36000) % (hours ? 24 : 360);
+  const minutes = Math.floor(tenths / 600) % 60;
+  const seconds = (tenths % 600 / 10).toFixed(1).padStart(4, '0');
+  const pair = value => String(value).padStart(2, '0');
+  return hours ? `${pair(leading)}ʰ${pair(minutes)}ᵐ${seconds}ˢ` :
+    `${signed(value)}${pair(leading)}°${pair(minutes)}′${seconds}″`;
+}
+
+function makeBriefer(root, listen, actions) {
+  const panel = addElement(root, 'aside', { className: 'cl-cupola-briefer', hidden: true });
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', 'Target briefer');
+  const head = addElement(panel, 'div', { className: 'cl-cupola-briefer-head' });
+  const title = addElement(head, 'h2', { className: 'cl-cupola-briefer-title' });
+  const close = addElement(head, 'button', {
+    className: 'cl-cupola-briefer-close', type: 'button', textContent: '×',
+  });
+  close.setAttribute('aria-label', 'Close target briefer');
+  listen(close, 'click', actions.close);
+
+  const meta = addElement(panel, 'div', { className: 'cl-cupola-briefer-meta' });
+  const badge = addElement(meta, 'span', { className: 'cl-cupola-briefer-badge' });
+  const coords = addElement(panel, 'div', { className: 'cl-cupola-briefer-coords' });
+  const sexagesimalCoords = addElement(coords, 'div');
+  const decimalCoords = addElement(coords, 'div');
+  const gates = addElement(panel, 'ol', { className: 'cl-cupola-briefer-tiers' });
+  gates.setAttribute('aria-label', 'Earned tiers');
+  const tiers = TIERS.map(textContent => addElement(gates, 'li', { textContent }));
+  const grid = addElement(panel, 'dl', { className: 'cl-cupola-briefer-grid' });
+  const stats = {};
+  for (const [key, label] of Object.entries({
+    tic: 'TIC ID', tmag: 'Tmag', period: 'Period', depth: 'Depth', snr: 'SNR', lane: 'Worker lane',
+  })) {
+    const item = addElement(grid, 'div', { className: 'cl-cupola-briefer-stat' });
+    addElement(item, 'dt', { textContent: label });
+    stats[key] = { item, value: addElement(item, 'dd') };
+  }
+  const status = addElement(panel, 'p', { className: 'cl-cupola-briefer-status' });
+  const controls = addElement(panel, 'div', { className: 'cl-cupola-briefer-actions' });
+  const buttons = {};
+  for (const [key, textContent] of Object.entries({
+    zoomIn: 'Zoom In', zoomOut: 'Zoom Out', center: 'Center', prev: 'Prev', next: 'Next', unpin: 'Unpin',
+  })) {
+    buttons[key] = addElement(controls, 'button', { type: 'button', textContent });
+    listen(buttons[key], 'click', actions[key]);
+  }
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) {
+    listen(panel, type, event => event.stopPropagation());
+  }
+  const metric = (value, unit = '') => Number.isFinite(value) ? `${value}${unit}` : MISSING;
+
+  return { panel, close, update({target, worker}, prev, next, hasPinned) {
+    const row = worker ?? target;
+    title.textContent = worker ? worker.target || MISSING : targetName(target);
+    const { text, shard } = batchBadge(row.batch ?? row.cycle);
+    badge.textContent = text;
+    if (shard) badge.dataset.shard = shard;
+    else delete badge.dataset.shard;
+    const {ra_deg, dec_deg} = row;
+    sexagesimalCoords.textContent = `α ${sexagesimal(ra_deg / 15, true)}   δ ${sexagesimal(dec_deg)}`;
+    decimalCoords.textContent = `ICRS ${ra_deg.toFixed(5)}° / ${signed(dec_deg)}${Math.abs(dec_deg).toFixed(5)}°`;
+    gates.hidden = Boolean(worker);
+    const earned = TIERS.indexOf(row.tier);
+    for (const [index, tier] of tiers.entries()) {
+      tier.className = index < earned ? 'reached' : index === earned ? 'current' : 'unreached';
+      if (index === earned) tier.setAttribute('aria-current', 'step');
+      else tier.removeAttribute('aria-current');
+    }
+    const values = {
+      tic: metric(row.tic),
+      tmag: metric(row.tmag, ' mag'),
+      period: metric(row.period_days, ' d'),
+      depth: Number.isFinite(row.depth_ppm) ?
+        `${row.depth_ppm} ppm (${Number((row.depth_ppm / 1000).toPrecision(15))} ppt)` : MISSING,
+      snr: metric(row.snr),
+      lane: metric(worker?.lane),
+    };
+    for (const [key, { item, value }] of Object.entries(stats)) {
+      item.hidden = key === 'lane' ? !worker : Boolean(worker) && values[key] === MISSING;
+      value.textContent = values[key];
+    }
+    status.textContent = worker ? worker.stage || MISSING : target.disposition || target.status || MISSING;
+    buttons.prev.disabled = !prev;
+    buttons.next.disabled = !next;
+    buttons.unpin.disabled = !hasPinned;
+  } };
 }
 
 function markerReadout({target, worker}) {
@@ -521,8 +669,9 @@ export function mountSpaceCupola(container, options = {}) {
   let targets = Array.isArray(options.targets) ? options.targets.filter(targetCoordinates) : [];
   let workers = Array.isArray(options.workers) ? options.workers : [];
   let markers = [];
-  let selected = options.pinned ?? null;
+  let selected = targetCoordinates(options.pinned) ? options.pinned : null;
   let selectedLane = options.selectedLane ?? null;
+  let briefed = null, brieferReturnFocus = null;
   let visible = true, destroyed = false, contextLost = false, activeBeacons = false;
   let frameId = null, previousTime = null, animationTime = 0;
   let width = 0, height = 0;
@@ -539,6 +688,7 @@ export function mountSpaceCupola(container, options = {}) {
 
   const listen = (element, event, callback, opts) =>
     element.addEventListener(event, callback, { ...opts, signal: events.signal });
+  const hasRecordedPin = () => Boolean(selected && !selected.workerOnly);
 
   const close = () => {
     destroy();
@@ -558,11 +708,86 @@ export function mountSpaceCupola(container, options = {}) {
     syncToggles();
     requestFrame();
   });
+  const briefer = makeBriefer(root, listen, {
+    close: closeBriefer,
+    zoomIn: () => zoom(ZOOM_IN),
+    zoomOut: () => zoom(1.8),
+    center: () => {
+      const row = briefed?.target ?? briefed?.worker;
+      if (row) flyTo(row.ra_deg, row.dec_deg);
+    },
+    prev: () => selectTarget(adjacentTarget(-1)),
+    next: () => selectTarget(adjacentTarget(1)),
+    unpin: () => {
+      const hadRecordedPin = hasRecordedPin();
+      selected = null;
+      closeBriefer();
+      refreshMarkers();
+      if (hadRecordedPin) options.onUnpin?.();
+    },
+  });
+  listen(briefer.panel, 'pointerenter', () => {
+    previousCursor = null;
+    hud.tooltip.hidden = true;
+  });
+
+  function canFocus(control) {
+    return control && root.contains(control) && !control.closest('[hidden], [inert]') &&
+      !control.matches(':disabled') && control.getClientRects().length > 0 &&
+      window.getComputedStyle(control).visibility === 'visible';
+  }
+
+  function closeBriefer() {
+    if (!briefed) return;
+    const restoreFocus = briefer.panel.contains(document.activeElement);
+    briefed = null;
+    briefer.panel.hidden = true;
+    if (restoreFocus) {
+      const control = canFocus(brieferReturnFocus) ? brieferReturnFocus : hud.exit;
+      control.focus({ preventScroll: true });
+    }
+    brieferReturnFocus = null;
+  }
+
+  function adjacentTarget(delta) {
+    const index = targets.indexOf(selected);
+    return index < 0 ? (delta < 0 ? targets.at(-1) : targets[0]) : targets[index + delta];
+  }
+
+  function syncBriefer() {
+    if (!briefed) return;
+    if (briefed.target) {
+      briefed = { target: selected };
+    } else {
+      const worker = workers.find(row => row?.lane === briefed.worker.lane &&
+        row.stage !== 'idle' && targetCoordinates(row));
+      if (!worker) {
+        closeBriefer();
+        return;
+      }
+      briefed = { worker };
+    }
+    const wasFocused = briefer.panel.contains(document.activeElement) ? document.activeElement : null;
+    briefer.update(briefed, adjacentTarget(-1), adjacentTarget(1), hasRecordedPin());
+    if (wasFocused && (!canFocus(wasFocused) || !briefer.panel.contains(document.activeElement))) {
+      briefer.close.focus({ preventScroll: true });
+    }
+  }
+
+  function showBriefer(entry) {
+    const opening = !briefed;
+    if (opening) brieferReturnFocus = document.activeElement;
+    briefed = entry;
+    refreshMarkers();
+    if (opening && briefed) {
+      briefer.panel.hidden = false;
+      briefer.close.focus({ preventScroll: true });
+    }
+  }
 
   function syncToggles() {
     for (const [key, control] of Object.entries(hud.toggles)) {
       control.setAttribute('aria-pressed', String(gridVisible[key]));
-      control.style.color = gridVisible[key] ? '#9af4d5' : '#b9dadd';
     }
   }
 
@@ -616,8 +841,12 @@ export function mountSpaceCupola(container, options = {}) {
       focalPixels.value = height * pixelRatio.value / (2 * Math.tan(view.fov * DEG / 2));
       if (!reduced) animationTime += dt;
       time.value = reduced ? 0.59 : animationTime;
-      bezel.rotation.set(Math.sin(view.decDeg * DEG) * 0.020,
-        Math.sin((view.raDeg - HOME.raDeg) * DEG) * 0.027, 0);
+      const yaw = Math.sin((view.raDeg - HOME.raDeg) * DEG);
+      const pitch = Math.sin((view.decDeg - HOME.decDeg) * DEG);
+      const lean = clamp((HOME.fov - view.fov) / (HOME.fov - MIN_FOV), 0, 1);
+      bezel.position.set(-yaw * bezel.scale.x * 0.018, -pitch * bezel.scale.y * 0.018,
+        -BEZEL_DISTANCE + 0.22 * lean);
+      bezel.rotation.set(pitch * 0.032, yaw * 0.037, yaw * 0.008);
       renderer.clear();
       renderer.render(sky, camera);
       renderer.clearDepth();
@@ -632,7 +861,7 @@ export function mountSpaceCupola(container, options = {}) {
 
   function refreshMarkers() {
     markers = cupolaMarkers(targets, workers);
-    selected = targets.find(target => sameTarget(target, selected)) ?? null;
+    selected = targets.find(target => sameTarget(target, selected)) ?? selected;
     const readout = selected ? markerReadout({target: selected}) : '';
     if (hud.pinned.textContent !== readout) hud.pinned.textContent = readout;
     const labels = JSON.stringify(targets.map(targetLabel));
@@ -645,26 +874,41 @@ export function mountSpaceCupola(container, options = {}) {
       }
     }
     hud.picker.disabled = !targets.length;
-    const value = selected ? String(targets.indexOf(selected)) : '';
+    const index = targets.indexOf(selected);
+    const value = index < 0 ? '' : String(index);
     if (hud.picker.value !== value) hud.picker.value = value;
     if (marker) activeBeacons = fillMarkers(three, marker, markers, selected, selectedLane);
+    syncBriefer();
     if (previousCursor && pointers.size === 0) updateHover(previousCursor);
     requestFrame();
   }
 
-  function selectTarget(target) {
-    if (!target) return;
-    selected = target;
-    refreshMarkers();
-    options.onSelectTarget?.(target);
+  function flyToEntry(row, repeated) {
+    const view = state.getState();
+    const effectiveFov = Math.min(view.fov, view.goalFov);
+    let zoomFov;
+    if (effectiveFov > 16) zoomFov = TARGET_FOV;
+    else if (repeated) zoomFov = Math.max(MIN_FOV, effectiveFov * ZOOM_IN);
+    flyTo(row.ra_deg, row.dec_deg, zoomFov);
   }
 
-  listen(hud.picker, 'change', () => {
-    const target = targets[hud.picker.value];
-    if (!target) return;
-    selectTarget(target);
-    flyTo(target.ra_deg, target.dec_deg);
-  });
+  function selectTarget(target, notify = true) {
+    if (destroyed || !targetCoordinates(target)) return;
+    target = targets.find(row => sameTarget(row, target)) ?? target;
+    const repeated = !briefed?.worker && sameTarget(target, selected);
+    selected = target;
+    showBriefer({ target });
+    flyToEntry(target, repeated);
+    if (notify) options.onSelectTarget?.(target);
+  }
+
+  function selectWorker(worker) {
+    const previous = briefed?.worker;
+    showBriefer({ worker });
+    flyToEntry(worker, previous?.lane === worker.lane && previous?.target === worker.target);
+  }
+
+  listen(hud.picker, 'change', () => selectTarget(targets[hud.picker.value]));
 
   function update(data = {}) {
     if (destroyed) return;
@@ -672,25 +916,38 @@ export function mountSpaceCupola(container, options = {}) {
       targets = Array.isArray(data.targets) ? data.targets.filter(targetCoordinates) : [];
     }
     if (data.workers !== undefined) workers = Array.isArray(data.workers) ? data.workers : [];
-    if (data.pinned !== undefined) selected = data.pinned ?? null;
+    if (data.pinned !== undefined) {
+      selected = targetCoordinates(data.pinned) ? data.pinned : null;
+      if (briefed?.target && !sameTarget(briefed.target, selected)) closeBriefer();
+    }
     if (data.selectedLane !== undefined) selectedLane = data.selectedLane;
     refreshMarkers();
   }
 
-  function pick(event, targetsOnly = false) {
+  function pick(event) {
     if (!marker || contextLost || !width || !height) return null;
     const { left, top } = canvas.getBoundingClientRect();
     pixel.set((event.clientX - left) * 2 / width - 1, 1 - (event.clientY - top) * 2 / height);
-    const x = Math.abs(pixel.x), y = Math.abs(pixel.y);
-    if (x > 0.94 || y > 0.92 || (x - 0.75) / 0.19 + (y - 0.64) / 0.28 > 1) return null;
-    raycaster.params.Points.threshold = Math.tan(camera.fov * DEG / 2) * (SKY_RADIUS - 12) * 15 / height;
+    const threshold = Math.tan(camera.fov * DEG / 2) * (SKY_RADIUS - 12) * 15 / height;
+    raycaster.params.Points.threshold = threshold;
     raycaster.setFromCamera(pixel, camera);
-    let closest;
+    let targetHit, workerHit;
     for (const hit of raycaster.intersectObject(marker)) {
-      if (targetsOnly && !markers[hit.index]?.target) continue;
-      if (!closest || hit.distanceToRay < closest.distanceToRay) closest = hit;
+      if (markers[hit.index].worker) {
+        if (!workerHit || hit.distanceToRay < workerHit.distanceToRay) workerHit = hit;
+      } else if (!targetHit || hit.distanceToRay < targetHit.distanceToRay) targetHit = hit;
     }
-    return closest ? markers[closest.index] : null;
+    let hit = targetHit ?? workerHit;
+    if (!hit) return null;
+    if (targetHit && workerHit) {
+      const separation = workerHit.distanceToRay - targetHit.distanceToRay;
+      // When markers coincide, the beacon occupies the center and the target remains on the ring.
+      if (separation < -threshold * 0.02 ||
+          (Math.abs(separation) <= threshold * 0.02 && workerHit.distanceToRay < threshold * 0.45)) hit = workerHit;
+    }
+    raycaster.setFromCamera(pixel, structureCamera);
+    if (raycaster.intersectObject(bezel).some(({object}) => !object.material.transparent)) return null;
+    return markers[hit.index];
   }
 
   function updateHover(event) {
@@ -704,9 +961,14 @@ export function mountSpaceCupola(container, options = {}) {
     hud.tooltip.style.top = `${clamp(event.clientY - top + 12, 8, Math.max(8, height - hud.tooltip.offsetHeight - 8))}px`;
   }
 
-  function flyTo(ra, dec) {
+  function flyTo(ra, dec, fov) {
     if (destroyed) return;
-    state.flyTo(ra, dec);
+    state.flyTo(ra, dec, fov);
+    requestFrame();
+  }
+
+  function zoom(factor) {
+    state.zoom(factor);
     requestFrame();
   }
 
@@ -728,7 +990,7 @@ export function mountSpaceCupola(container, options = {}) {
       pointerMoved = false;
     } else pointerMoved = true;
     pointers.set(event.pointerId, event);
-    canvas.setPointerCapture(event.pointerId);
+    try { canvas.setPointerCapture(event.pointerId); } catch {}
     hud.tooltip.hidden = true;
     canvas.style.cursor = 'grabbing';
   });
@@ -756,15 +1018,29 @@ export function mountSpaceCupola(container, options = {}) {
     requestFrame();
   });
   function endPointer(event) {
-    if (!pointers.delete(event.pointerId) || pointers.size) return;
-    if (event.type === 'pointerup' && !pointerMoved) {
-      selectTarget(pick(event, true)?.target);
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    if (pointers.size) return;
+    const releasedOnCanvas = event.type === 'pointerup' && event.target === canvas;
+    if (releasedOnCanvas && !pointerMoved) {
+      const hit = pick(event);
+      if (hit?.target) selectTarget(hit.target);
+      else if (hit?.worker) selectWorker(hit.worker);
     }
-    previousCursor = event.pointerType === 'mouse' ? event : null;
-    if (previousCursor) updateHover(event);
-    else canvas.style.cursor = 'grab';
+    let hover = releasedOnCanvas && event.pointerType === 'mouse';
+    if (hover && !briefer.panel.hidden) {
+      const { left, right, top, bottom } = briefer.panel.getBoundingClientRect();
+      hover = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+    }
+    previousCursor = hover ? event : null;
+    if (previousCursor) updateHover(previousCursor);
+    else {
+      hud.tooltip.hidden = true;
+      canvas.style.cursor = 'grab';
+    }
   }
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(canvas, type, endPointer);
+  for (const type of ['pointerup', 'pointercancel']) listen(window, type, endPointer, { capture: true });
+  listen(canvas, 'lostpointercapture', endPointer);
   listen(canvas, 'pointerleave', () => {
     previousCursor = null;
     hud.tooltip.hidden = true;
@@ -772,13 +1048,14 @@ export function mountSpaceCupola(container, options = {}) {
   listen(canvas, 'wheel', event => {
     event.preventDefault();
     const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
-    state.zoom(Math.exp(clamp(event.deltaY * units / 620, -1, 1)));
-    requestFrame();
+    zoom(Math.exp(clamp(event.deltaY * units / 620, -1, 1)));
   }, { passive: false });
 
   listen(root, 'keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (event.target === hud.picker && key !== 'tab' && key !== 'escape') return;
+    if ((event.target === hud.picker || briefer.panel.contains(event.target)) &&
+        key !== 'tab' && key !== 'escape') return;
     const step = state.getState().fov / 23;
     switch (key) {
       case 'a': case 'arrowleft': slew(-step, 0); break;
@@ -788,9 +1065,14 @@ export function mountSpaceCupola(container, options = {}) {
       case '+': case '=': state.zoom(0.87); break;
       case '-': state.zoom(1.15); break;
       case 'r': state.reset(); break;
-      case 'escape': close(); break;
+      case 'escape':
+        if (briefed) closeBriefer();
+        else close();
+        break;
       case 'tab': {
-        const controls = [...root.querySelectorAll('button:not(:disabled), select:not(:disabled)')];
+        const controls = [...root.querySelectorAll('button, select')].filter(control =>
+          control.tabIndex >= 0 && canFocus(control));
+        if (!controls.length) return;
         const focusIndex = controls.indexOf(document.activeElement);
         if (event.shiftKey && focusIndex <= 0) controls.at(-1).focus();
         else if (!event.shiftKey && (focusIndex === -1 || focusIndex === controls.length - 1)) controls[0].focus();
@@ -877,10 +1159,9 @@ export function mountSpaceCupola(container, options = {}) {
       raycaster = new three.Raycaster();
       pixel = new three.Vector2();
       bezel = buildBezel(three);
-      bezel.position.z = -BEZEL_DISTANCE;
       const key = new three.DirectionalLight(0x9bbbcf, 2.2);
-      key.position.set(-1, 3, 0);
-      structure.add(bezel, key, new three.HemisphereLight(0xf0d4b3, 0x172733, 1.5));
+      key.position.set(-1, 3, -4);
+      structure.add(bezel, key, new three.HemisphereLight(0xd9e7f2, 0x715243, 1.45));
       grids = coordinateGrids(three);
       for (const [key, grid] of Object.entries(grids)) {
         grid.visible = gridVisible[key];
@@ -907,6 +1188,6 @@ export function mountSpaceCupola(container, options = {}) {
     getState: state.getState,
     setTargets: targets => update({ targets }),
     setWorkers: workers => update({ workers }),
-    focusTarget: target => { if (targetCoordinates(target)) flyTo(target.ra_deg, target.dec_deg); },
+    focusTarget: target => selectTarget(target, false),
   };
 }

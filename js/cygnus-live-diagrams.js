@@ -1474,11 +1474,9 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       cupolaOpening = false;
       cupola = mod.mountSpaceCupola(document.body, {
         catalogue: skyCatalogue,
-        targets: cupolaTargets(),
-        workers: model.workers,
-        selectedLane: view.state.selectedWorkerLane,
-        pinned: view.pinned ?? null,
+        ...cupolaData(),
         onSelectTarget: target => pin(target),
+        onUnpin: () => unpin(),
         onClose: () => { if (token === cupolaToken) closeCupola(); },
       });
       if (view.pinned) cupola.focusTarget(view.pinned);
@@ -1487,7 +1485,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     });
   }
 
-  function cupolaTargets() {
+  function cupolaData() {
     const targets = [...model.visible];
     for (const worker of model.workers) {
       if (!worker.target || worker.stage === 'idle' || (model.worker && model.worker !== worker) ||
@@ -1502,7 +1500,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     }
     const pinned = view.pinned;
     if (pinned && !pinned.summary && !targets.some(row => cellKey(row) === cellKey(pinned))) targets.push(pinned);
-    return targets;
+    return {targets, workers: model.workers, pinned, selectedLane: view.state.selectedWorkerLane};
   }
 
   function resolvePin() {
@@ -1693,6 +1691,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
         runId(state.activeRun), view.pinned && `Pinned ${targetName(view.pinned)}`,
         historyNote.hidden ? null : historyNote.textContent].filter(Boolean).join(' · ');
       if (status.textContent !== message) status.textContent = message;
+      cupola?.update(cupolaData());
     }
     if (previewDirty) {
       previewDirty = false;
@@ -1707,9 +1706,6 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell, .cl-punch-summary') ? hovered : null);
       sky?.updatePreview(skyCurrent, hovered);
       inspector?.update(current, isHover ? 'hover' : pinned ? 'pinned' : 'latest');
-      if (cupola) {
-        cupola.update({targets: cupolaTargets(), workers: model.workers, pinned, selectedLane: view.state.selectedWorkerLane});
-      }
     }
     colors ??= palette(root);
     if (backdropFsm) {
