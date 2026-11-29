@@ -511,14 +511,15 @@ export function createLiveEngine({
       project,
     };
     const catalog = liveCatalogs.get(activeRun);
-    const focusedBatch = cursorMode === 'PAUSED' ? activeBatch : null;
     const batches = recorded?.batches ?? Array.from(catalog?.liveBatchCatalog.values() ?? []).sort((a, b) =>
-      Number(b.cycle === focusedBatch) - Number(a.cycle === focusedBatch) ||
-      a.finished_utc.localeCompare(b.finished_utc) || CYCLE_ORDER.compare(a.cycle, b.cycle));
+      a.finished_utc.localeCompare(b.finished_utc) || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
+      a.cycle.localeCompare(b.cycle, 'en'));
     const targets = recorded?.targets ?? Array.from(catalog?.liveTargetCatalog.values() ?? []);
+    const activeCycles = recorded || !catalog ? [] : Array.from(catalog.activeCycles.values())
+      .filter(cycle => !catalog.liveBatchCatalog.has(cycle)).sort(CYCLE_ORDER.compare);
     return structuredClone({
       cursorMode, connState, activeRun, usingHistory, frameIndex, frameCount: frames.length, activeBatch,
-      activeCycles: recorded ? [] : Array.from(catalog?.activeCycles.values() ?? []).sort(CYCLE_ORDER.compare),
+      activeCycles,
       activeTarget, activeTargetBatch, selectedWorkerLane, replaySpeed,
       activeUtc,
       processed: historyProcessed ?? current?.processed_targets ?? null,
@@ -667,7 +668,7 @@ export function createLiveEngine({
         liveBatchCatalog: new Map(), liveTargetCatalog: new Map(), versions: new Map(), activeCycles: new Map(),
       });
     }
-    const { liveBatchCatalog, liveTargetCatalog, versions } = liveCatalogs.get(run);
+    const { liveBatchCatalog, liveTargetCatalog, versions, activeCycles } = liveCatalogs.get(run);
     let changed = false;
     const merge = (catalog, key, row) => {
       const prior = versions.get(key);
@@ -679,6 +680,12 @@ export function createLiveEngine({
       changed = true;
     };
     for (const batch of batches) merge(liveBatchCatalog, batch.cycle, batch);
+    for (const [shard, cycle] of activeCycles) {
+      if (liveBatchCatalog.has(cycle)) {
+        activeCycles.delete(shard);
+        changed = true;
+      }
+    }
     for (const target of targets) merge(liveTargetCatalog, `${target.batch}/${target.slug}`, target);
     return changed;
   }
