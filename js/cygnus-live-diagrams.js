@@ -8,7 +8,7 @@ import {
   createPunchCardFSM,
   createTelemetryFSM,
 } from './cygnus-live-anim.js';
-import {createObservatoryAudio} from './cygnus-live-audio.js';
+import {createObservatoryAudio, EQ_PRESETS} from './cygnus-live-audio.js';
 import {createXoVoice, createXoWelcome, attachXoHelp} from './cygnus-live-xo.js';
 
 const SKY_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
@@ -676,12 +676,48 @@ function createBus(view) {
 function createAstrolabe(view) {
   const fsm = createAstrolabeFSM();
   const [el, head] = panel('Sphaera Caelestis', 'Celestial Astrolabe');
-  const mode = button('2D RADAR', () => {
-    fsm.toggleViewMode();
+  const modeSwitch = node('div', {
+    class: 'cl-mode-switch cl-sky-mode-switch',
+    role: 'group',
+    'aria-label': 'Sky projection',
+    'data-view': 'polar',
+  });
+  const setProjection = next => {
+    fsm.setViewMode(next);
     updateMode();
     view.requestPaint();
-  }, {'aria-label': 'Switch between polar radar and 3D globe'});
-  const tools = node('div', {class: 'cl-panel-tools'});
+  };
+  const radarMode = button('2D RADAR', () => setProjection('polar'), {
+    'data-view': 'polar',
+    'aria-label': '2D polar radar view',
+    title: 'Switch to 2D polar radar',
+  });
+  const globeMode = button('3D GLOBE', () => setProjection('globe'), {
+    'data-view': 'globe',
+    'aria-label': '3D celestial globe view',
+    title: 'Switch to 3D celestial globe',
+  });
+  modeSwitch.append(radarMode, globeMode);
+
+  const zoomGroup = node('div', {class: 'cl-sky-zoom', role: 'group', 'aria-label': 'Astrolabe zoom and reset'});
+  const zoomOutBtn = button('−', () => {
+    fsm.zoomBy(1 / 1.25);
+    updateZoomControls();
+    view.requestPaint();
+  }, {'aria-label': 'Zoom out astrolabe', title: 'Zoom out'});
+  const zoomInBtn = button('+', () => {
+    fsm.zoomBy(1.25);
+    updateZoomControls();
+    view.requestPaint();
+  }, {'aria-label': 'Zoom in astrolabe', title: 'Zoom in'});
+  const resetBtn = button('RESET', () => {
+    fsm.resetView();
+    updateZoomControls();
+    view.requestPaint();
+  }, {class: 'cl-sky-reset', 'aria-label': 'Reset astrolabe view', title: 'Reset zoom and orientation'});
+  zoomGroup.append(zoomOutBtn, zoomInBtn, resetBtn);
+
+  const tools = node('div', {class: 'cl-panel-tools cl-sky-tools'});
   const filters = node('div', {class: 'cl-tier-filters', role: 'group', 'aria-label': 'Plotted target tiers'});
   const tierButtons = ['ALL', ...SKY_TIERS].map(tier => {
     const control = button(tier.toUpperCase(), () => view.toggleTier(tier), {'data-tier': tier});
@@ -690,7 +726,7 @@ function createAstrolabe(view) {
   });
   const well = node('div', {class: 'cl-surface cl-sky'});
   const plate = canvas();
-  const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Drag to orbit');
+  const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Scroll to zoom · Drag to orbit');
   const tooltip = node('span', {class: 'cl-sky-tooltip', hidden: '', 'aria-hidden': 'true'});
   const foot = node('div', {class: 'cl-sky-foot'});
   const picker = node('select', {class: 'cl-sky-select', 'aria-label': 'Sky target'});
@@ -699,7 +735,7 @@ function createAstrolabe(view) {
   const position = node('span', {class: 'cl-coordinates'});
   picker.append(emptyOption, choices);
   well.append(plate, hint, tooltip);
-  tools.append(mode, filters);
+  tools.append(modeSwitch, zoomGroup, filters);
   head.append(tools);
   foot.append(picker, position);
   el.append(well, foot);
@@ -708,8 +744,22 @@ function createAstrolabe(view) {
 
   function updateMode() {
     const globe = fsm.getState().viewMode === 'globe';
-    mode.textContent = globe ? '3D GLOBE' : '2D RADAR';
-    mode.setAttribute('aria-pressed', String(globe));
+    modeSwitch.dataset.view = globe ? 'globe' : 'polar';
+    radarMode.setAttribute('aria-pressed', String(!globe));
+    globeMode.setAttribute('aria-pressed', String(globe));
+    updateZoomControls();
+  }
+
+  function updateZoomControls() {
+    const s = fsm.getState();
+    const goalZoom = Number.isFinite(s.goalZoom) ? s.goalZoom : 1;
+    const activeZoom = Number.isFinite(s.zoom) ? s.zoom : goalZoom;
+    zoomOutBtn.disabled = goalZoom <= 1.001;
+    zoomInBtn.disabled = goalZoom >= 4.499;
+    const action = s.viewMode === 'globe' ? 'Drag to orbit' : 'Drag to rotate';
+    hint.textContent = activeZoom > 1.02
+      ? `${activeZoom.toFixed(1)}× · Scroll to zoom · ${action}`
+      : `Scroll to zoom · ${action}`;
   }
 
   function closest(x, y) {
@@ -726,6 +776,15 @@ function createAstrolabe(view) {
     },
     select: (x, y) => view.pin(closest(x, y)),
   });
+  well.addEventListener('wheel', event => {
+    event.preventDefault();
+    const delta = Number.isFinite(event.deltaY) ? event.deltaY : 0;
+    if (!delta) return;
+    const clamped = Math.max(-120, Math.min(120, delta));
+    fsm.zoomBy(Math.exp(-clamped * 0.0024));
+    updateZoomControls();
+    view.requestPaint();
+  }, {passive: false, signal: view.events.signal});
   picker.addEventListener('change', () => view.pin(targets.find(target => cellKey(target) === picker.value)));
   updateMode();
 
@@ -765,6 +824,7 @@ function createAstrolabe(view) {
   }
 
   function paint(colors, hovered) {
+    updateZoomControls();
     const p = surface(plate);
     if (p) fsm.paint(p.ctx, p.width, p.height, {
       colors, targets: plotted, workers: view.model.workers, hovered, selectedLane: view.state.selectedWorkerLane,
@@ -948,29 +1008,33 @@ function createToolbar(view) {
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
   const integrity = node('div', {class: 'cl-integrity'});
-  const trackSelect = node('select', {class: 'cl-track-select', 'aria-label': 'Soundtrack theme', hidden: ''});
-  const audioBtn = button('AUDIO ON', () => {
-    view.audio?.toggle();
-    updateAudio();
-  }, {class: 'cl-audio-toggle', 'aria-pressed': 'true'});
+  const kofiLink = node('a', {
+    class: 'cl-kofi-link',
+    href: 'https://ko-fi.com/O5O5YFZ0W',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    'aria-label': 'Buy Me a Coffee at ko-fi.com',
+  });
+  const kofiImg = node('img', {
+    class: 'cl-kofi-img',
+    height: '36',
+    src: 'https://storage.ko-fi.com/cdn/kofi6.png?v=6',
+    alt: 'Buy Me a Coffee at ko-fi.com',
+  });
+  kofiLink.append(kofiImg);
   const xo = button('XO', () => view.openXo(), {class: 'cl-xo-toggle', 'aria-label': 'Open Ava Crescentia’s welcome card'});
   let scrubbing = false;
   let pointer = false;
   let clockSecond = -1;
   let runOptions = new Map();
-  let trackCatalogKey = '';
 
   run.append(select);
   track.append(progress, slider);
   scrub.append(track, frame);
   integrity.append(healthBadge, security);
-  health.append(clock, waveform, integrity, trackSelect, audioBtn);
+  health.append(clock, waveform, integrity, kofiLink);
   controls.append(rocker, cupolaBtn, play, speed, run, xo);
   el.append(controls, scrub, health);
-
-  trackSelect.addEventListener('change', () => {
-    if (trackSelect.value) view.audio?.selectTrack(trackSelect.value);
-  });
 
   select.addEventListener('change', () => view.navigate(() => {
     view.clearPin();
@@ -1066,43 +1130,6 @@ function createToolbar(view) {
     const verified = state.stats.accepted > 0;
     security.dataset.verified = String(verified);
     security.textContent = verified ? '· ED25519' : '· STANDBY';
-    updateAudio();
-  }
-
-  function updateAudio() {
-    const audioState = view.audio?.getState();
-    const on = Boolean(audioState?.enabled);
-    audioBtn.textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
-    audioBtn.setAttribute('aria-pressed', String(on));
-    audioBtn.dataset.audio = on ? 'on' : 'off';
-    audioBtn.setAttribute('aria-label', on ? 'Audio on (press M to mute)' : 'Audio off (press M to unmute)');
-    audioBtn.title = on ? 'Mute audio (M)' : 'Enable audio (M)';
-    const catalog = view.audio?.getCatalog?.();
-    const tracks = catalog?.tracks || [];
-    if (tracks.length > 1) {
-      const key = tracks.map(t => `${t.id}:${t.group}`).join('|');
-      if (key !== trackCatalogKey) {
-        trackCatalogKey = key;
-        while (trackSelect.firstChild) trackSelect.firstChild.remove();
-        const groups = catalog.groups?.length ? catalog.groups : [{id: 'default', label: 'Soundtrack'}];
-        for (const group of groups) {
-          const gid = group.group_id ?? group.id;
-          const groupTracks = tracks.filter(t => t.group === gid);
-          if (!groupTracks.length) continue;
-          const optgroup = node('optgroup', {label: group.label});
-          for (const track of groupTracks) {
-            optgroup.append(node('option', {value: track.id}, track.title));
-          }
-          trackSelect.append(optgroup);
-        }
-      }
-      trackSelect.hidden = false;
-      if (catalog.activeTrackId && trackSelect.value !== catalog.activeTrackId) {
-        trackSelect.value = catalog.activeTrackId;
-      }
-    } else {
-      trackSelect.hidden = true;
-    }
   }
 
   function updateCupola(open) {
@@ -1123,7 +1150,245 @@ function createToolbar(view) {
     if (p) fsm.paintWaveform(p.ctx, p.width, p.height, {colors, connState: view.state.connState, transparent: true});
   }
 
-  return {el, update, updateAudio, updateCupola, paint};
+  return {el, update, updateCupola, paint};
+}
+
+function createAudioSynth(view) {
+  const [el, head] = panel('Organon Sonorum', 'Observatory Audio Synthesizer & Radio', 'cl-synth');
+  const tools = node('div', {class: 'cl-panel-tools cl-synth-tools'});
+  const audioBtn = button('AUDIO ON', () => {
+    view.audio?.toggle();
+    update();
+  }, {class: 'cl-audio-toggle', 'aria-pressed': 'true'});
+  const radioBtn = button('RADIO', () => {
+    const cur = Boolean(view.audio?.getSynthState?.().radioMode);
+    view.audio?.setRadioMode?.(!cur);
+    update();
+  }, {class: 'cl-radio-toggle', 'aria-pressed': 'true', title: 'Chain musically cohesive themes without repeating transitions until exhausted'});
+  const mixSwitch = node('div', {class: 'cl-mode-switch cl-mix-switch', role: 'group', 'aria-label': 'Audio mix version', 'data-mix': 'full'});
+  const fullMixBtn = button('FULL', () => {
+    view.audio?.setMixVersion?.('full');
+    update();
+  }, {'data-mix': 'full', 'aria-pressed': 'true', title: 'Full rubato score'});
+  const cutMixBtn = button('CUT', () => {
+    view.audio?.setMixVersion?.('cut');
+    update();
+  }, {'data-mix': 'cut', 'aria-pressed': 'false', title: 'Cleaner cut-in / cut-out remix version'});
+  mixSwitch.append(fullMixBtn, cutMixBtn);
+  const nextBtn = button('CUT NEXT ⏭', () => {
+    view.audio?.nextCohesiveTrack?.({cut: true});
+    update();
+  }, {class: 'cl-radio-next', 'aria-label': 'Chain to next cohesive theme', title: 'Clean cut-in to the next most cohesive theme'});
+  tools.append(audioBtn, radioBtn, mixSwitch, nextBtn);
+  head.append(tools);
+
+  const body = node('div', {class: 'cl-synth-body'});
+  const deckRow = node('div', {class: 'cl-synth-deck'});
+  const deckInfo = node('div', {class: 'cl-synth-info'});
+  const trackSelect = node('select', {class: 'cl-track-select', 'aria-label': 'Soundtrack theme', hidden: ''});
+  const trackMeta = node('p', {class: 'cl-radio-meta'}, 'COHESIVE RADIO · STANDBY');
+  const queueMeta = node('p', {class: 'cl-radio-queue'}, 'NEXT // —');
+  deckInfo.append(trackSelect, trackMeta, queueMeta);
+
+  const vizWell = node('div', {class: 'cl-surface cl-synth-viz'});
+  const vizCanvas = canvas();
+  vizWell.append(vizCanvas);
+  deckRow.append(deckInfo, vizWell);
+
+  const eqRow = node('div', {class: 'cl-eq-row'});
+  const eqLabel = node('span', {class: 'cl-synth-label'}, 'EQ');
+  const eqGroup = node('div', {class: 'cl-eq-presets', role: 'group', 'aria-label': 'Equalizer presets'});
+  const eqButtons = EQ_PRESETS.map(preset => {
+    const btn = button(preset.label, () => {
+      view.audio?.setEqPreset?.(preset.id);
+      update();
+      view.requestPaint();
+    }, {'data-eq': preset.id, 'aria-pressed': String(preset.id === 'flat')});
+    eqGroup.append(btn);
+    return [preset.id, btn];
+  });
+  eqRow.append(eqLabel, eqGroup);
+
+  const knobRow = node('div', {class: 'cl-synth-knobs'});
+  function makeSlider(labelText, attrs, onInput) {
+    const wrap = node('label', {class: 'cl-synth-knob'});
+    const top = node('span', {class: 'cl-synth-knob-head'});
+    const name = node('span', {}, labelText);
+    const val = node('span', {class: 'cl-synth-knob-val'}, '—');
+    const input = node('input', {type: 'range', ...attrs});
+    input.addEventListener('input', () => {
+      onInput(Number(input.value));
+      update();
+      view.requestPaint();
+    });
+    top.append(name, val);
+    wrap.append(top, input);
+    return {wrap, input, val};
+  }
+  const cutoffSlider = makeSlider('FILTER', {min: '-2400', max: '3200', step: '100', value: '0', 'aria-label': 'Synthesizer filter cutoff offset'}, value => {
+    view.audio?.setSynthParams?.({cutoffOffset: value});
+  });
+  const resoSlider = makeSlider('RESO', {min: '0.5', max: '8', step: '0.1', value: '0.65', 'aria-label': 'Synthesizer filter resonance'}, value => {
+    view.audio?.setSynthParams?.({resonance: value});
+  });
+  const rateSlider = makeSlider('RATE', {min: '0.85', max: '1.15', step: '0.01', value: '1', 'aria-label': 'Synthesizer playback rate'}, value => {
+    view.audio?.setSynthParams?.({rate: value});
+  });
+  knobRow.append(cutoffSlider.wrap, resoSlider.wrap, rateSlider.wrap);
+
+  body.append(deckRow, eqRow, knobRow);
+  el.append(body);
+
+  let trackCatalogKey = '';
+
+  trackSelect.addEventListener('change', () => {
+    if (trackSelect.value) view.audio?.selectTrack(trackSelect.value);
+  });
+
+  function update() {
+    const audioState = view.audio?.getState();
+    const synthState = view.audio?.getSynthState?.();
+    const on = Boolean(audioState?.enabled);
+    audioBtn.textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+    audioBtn.setAttribute('aria-pressed', String(on));
+    audioBtn.dataset.audio = on ? 'on' : 'off';
+    audioBtn.setAttribute('aria-label', on ? 'Audio on (press M to mute)' : 'Audio off (press M to unmute)');
+    audioBtn.title = on ? 'Mute audio (M)' : 'Enable audio (M)';
+
+    const radioOn = synthState ? Boolean(synthState.radioMode) : true;
+    radioBtn.textContent = radioOn ? 'RADIO ON' : 'LOOP 1';
+    radioBtn.setAttribute('aria-pressed', String(radioOn));
+
+    const mix = synthState?.mixVersion === 'cut' ? 'cut' : 'full';
+    mixSwitch.dataset.mix = mix;
+    fullMixBtn.setAttribute('aria-pressed', String(mix === 'full'));
+    cutMixBtn.setAttribute('aria-pressed', String(mix === 'cut'));
+
+    const activeEq = synthState?.eqPreset || 'flat';
+    for (const [id, btn] of eqButtons) {
+      btn.setAttribute('aria-pressed', String(id === activeEq));
+    }
+    if (synthState) {
+      cutoffSlider.input.value = String(Math.round(synthState.cutoffOffset ?? 0));
+      cutoffSlider.val.textContent = `${((synthState.filterHz || 2200) / 1000).toFixed(1)} kHz`;
+      resoSlider.input.value = String(Number(synthState.resonance ?? 0.65).toFixed(2));
+      resoSlider.val.textContent = `Q ${Number(synthState.resonance ?? 0.65).toFixed(1)}`;
+      rateSlider.input.value = String(Number(synthState.rate ?? 1).toFixed(2));
+      rateSlider.val.textContent = `${Number(synthState.rate ?? 1).toFixed(2)}×`;
+    }
+
+    const catalog = view.audio?.getCatalog?.();
+    const tracks = catalog?.tracks || [];
+    if (tracks.length > 1) {
+      const key = tracks.map(t => `${t.id}:${t.group}:${t.title}`).join('|');
+      if (key !== trackCatalogKey) {
+        trackCatalogKey = key;
+        while (trackSelect.firstChild) trackSelect.firstChild.remove();
+        const groups = catalog.groups?.length ? catalog.groups : [{id: 'default', label: 'Soundtrack'}];
+        for (const group of groups) {
+          const gid = group.group_id ?? group.id;
+          const groupTracks = tracks.filter(t => t.group === gid);
+          if (!groupTracks.length) continue;
+          const optgroup = node('optgroup', {label: group.label});
+          for (const track of groupTracks) {
+            optgroup.append(node('option', {value: track.id}, track.title));
+          }
+          trackSelect.append(optgroup);
+        }
+      }
+      trackSelect.hidden = false;
+      if (catalog.activeTrackId && trackSelect.value !== catalog.activeTrackId) {
+        trackSelect.value = catalog.activeTrackId;
+      }
+      const active = tracks.find(t => t.id === catalog.activeTrackId) || tracks[0];
+      if (active) {
+        const rubatoPct = Math.round((active.rubato ?? 0.08) * 100);
+        trackMeta.textContent = `${active.mode} · ${active.bpm} BPM · RUBATO ±${rubatoPct}% · ${mix === 'cut' ? 'CLEAN CUT' : 'FULL SCORE'}`;
+      }
+      const stats = synthState?.radioStats;
+      if (synthState?.nextTrackTitle) {
+        const pct = Number.isFinite(synthState.nextCohesion) ? `${Math.round(synthState.nextCohesion * 100)}%` : '—';
+        const chainProgress = stats?.totalEdges ? `${stats.usedEdges}/${stats.totalEdges} paths` : '';
+        queueMeta.textContent = `NEXT → ${synthState.nextTrackTitle} · ${pct} MATCH${chainProgress ? ` · ${chainProgress}` : ''}`;
+      } else {
+        queueMeta.textContent = 'NEXT // —';
+      }
+      nextBtn.disabled = false;
+    } else {
+      trackSelect.hidden = true;
+      nextBtn.disabled = true;
+      trackMeta.textContent = on ? 'SYNTHESIZER READY' : 'AUDIO MUTED (PRESS M)';
+      queueMeta.textContent = 'SINGLE SCORE MODE';
+    }
+  }
+
+  function paint(colors) {
+    const p = surface(vizCanvas);
+    if (!p) return;
+    const {ctx, width, height} = p;
+    ctx.clearRect(0, 0, width, height);
+    const synthState = view.audio?.getSynthState?.();
+    const bins = 24;
+    const spectrum = view.audio?.getSpectrum?.(bins) || new Float32Array(bins);
+    const eq = synthState?.eqBands || {low: 0, mid: 0, high: 0};
+
+    // Background hairline grid.
+    ctx.strokeStyle = colors.grid || '#293e44';
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(height * 0.5) + 0.5);
+    ctx.lineTo(width, Math.round(height * 0.5) + 0.5);
+    ctx.stroke();
+
+    // Live FFT spectrum bars.
+    const gap = 2;
+    const barW = Math.max(2, (width - gap * (bins + 1)) / bins);
+    for (let i = 0; i < bins; i++) {
+      const level = spectrum[i] || 0;
+      const barH = Math.max(2, level * (height - 8));
+      const x = gap + i * (barW + gap);
+      const y = height - barH - 2;
+      ctx.globalAlpha = level > 0.02 ? 0.78 : 0.22;
+      ctx.fillStyle = i < 7 ? (colors.amber || '#ffc275') : i < 16 ? (colors.mint || '#86edc6') : (colors.cyan || '#76d7ee');
+      ctx.fillRect(x, y, barW, barH);
+    }
+
+    // 3-band EQ response curve overlay.
+    ctx.globalAlpha = 0.92;
+    ctx.strokeStyle = colors.cyan || '#76d7ee';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const steps = 32;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const lowW = Math.max(0, 1 - t * 2.4);
+      const midW = Math.exp(-((t - 0.5) ** 2) / 0.055);
+      const highW = Math.max(0, (t - 0.55) / 0.45);
+      const db = eq.low * lowW + eq.mid * midW + eq.high * highW;
+      const x = t * width;
+      const y = Math.max(4, Math.min(height - 4, height * 0.5 - (db / 10) * (height * 0.36)));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Lowpass filter cutoff marker.
+    const hz = synthState?.filterHz || 2200;
+    const cutNorm = Math.max(0.05, Math.min(0.98, Math.log10(hz / 250) / Math.log10(14000 / 250)));
+    const cx = Math.round(cutNorm * width) + 0.5;
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = colors.amber || '#ffc275';
+    ctx.setLineDash?.([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(cx, 2);
+    ctx.lineTo(cx, height - 2);
+    ctx.stroke();
+    ctx.setLineDash?.([]);
+    ctx.globalAlpha = 1;
+  }
+
+  return {el, head, surface: vizWell, update, paint};
 }
 
 function isLive(state) { return state.cursorMode?.toLowerCase() === 'live'; }
@@ -1826,6 +2091,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   const card = createPunchCard(view, fullUrl);
   const summary = compact ? createSummary(view, fullUrl) : null;
   const toolbar = compact ? null : createToolbar(view);
+  let synth = null;
   const audioBaseUrl = safeUrl(root.dataset.audioUrl, document.baseURI);
   audio = compact ? null : createObservatoryAudio({
     audioBase: audioBaseUrl?.href ?? null,
@@ -1833,7 +2099,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     originBase: document.baseURI,
     win: window,
     doc: document,
-    onChange: () => toolbar?.updateAudio(),
+    onChange: () => synth?.update(),
   });
   const voiceBase = audioBaseUrl ? new URL('xo/', audioBaseUrl).href : new URL('./audio/xo/', import.meta.url).href;
   const avatarUrl = root.dataset.xoAvatar ? safeUrl(root.dataset.xoAvatar, document.baseURI)?.href
@@ -1842,14 +2108,17 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   const counters = compact ? null : createCounters(view);
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
+  synth = compact ? null : createAudioSynth(view);
   const inspector = compact ? null : createInspector(view);
   const loop = createAnimLoop({onFrame: render, reducedMotion, win: window, doc: document});
   if (compact) {
     consoleEl.append(card.el, summary.el);
   } else {
     const hero = node('div', {class: 'cl-grid-panels cl-hero-deck'});
+    const heroLeft = node('div', {class: 'cl-hero-left'});
     const lower = node('div', {class: 'cl-grid-panels cl-lower-deck'});
-    hero.append(sky.el, inspector.el);
+    heroLeft.append(sky.el, synth.el);
+    hero.append(heroLeft, inspector.el);
     lower.append(card.el, bus.el);
     consoleEl.append(toolbar.el, historyNote, hero, counters.el, lower);
     root.append(backdrop);
@@ -2091,6 +2360,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       card.update(model, batchChanged);
       summary?.update(model);
       toolbar?.update();
+      synth?.update();
       counters?.update(state, counts);
       sky?.update(model);
       if (bus) {
@@ -2166,6 +2436,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     bus?.paint(colors);
     inspector?.paint(colors, current?.summary ? null : current);
     sky?.paint(colors, hovered?.summary ? null : hovered);
+    synth?.paint(colors);
     counters?.paint();
     toolbar?.paint(colors, counters.fsm);
   }
@@ -2219,7 +2490,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
 
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeSurfaces) : null;
   if (backdrop) resize?.observe(backdrop);
-  for (const part of [card, bus, sky, inspector]) {
+  for (const part of [card, bus, sky, synth, inspector]) {
     if (part) resize?.observe(part.surface);
   }
   function updatePalette() {
