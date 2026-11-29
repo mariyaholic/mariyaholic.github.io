@@ -224,7 +224,9 @@ const MARKER_FRAGMENT = `
     float r = length(2.0 * gl_PointCoord - 1.0);
     float ring = mix(0.68, 0.43, max(beacon, selected));
     float border = 1.0 - smoothstep(0.035, 0.17, abs(r - ring));
+    vec2 uv = abs(2.0 * gl_PointCoord - 1.0);
     float dot = 1.0 - smoothstep(0.075, 0.21, r);
+    dot = mix(dot, 1.0 - smoothstep(0.23, 0.39, uv.x + uv.y), beacon);
     float phase = fract(time * 0.72);
     float pulse = beacon * (1.0 - phase) *
       (1.0 - smoothstep(0.02, 0.10, abs(r - mix(0.48, 0.96, phase))));
@@ -329,33 +331,25 @@ function buildCatalogue(three, catalogue, pixelRatio, focalPixels) {
 const TIER_TINTS = {
   T0: [0.66, 0.74, 0.79], T1: [0.60, 0.83, 1], T2: [0.49, 1, 0.78], T3: [1, 0.79, 0.50],
 };
-const targetIds = target => [target?.slug, target?.name, target?.tic, target?.tic == null ? null : `TIC ${target.tic}`]
-  .filter(value => value != null).map(String);
 const sameTarget = (a, b) => a === b || Boolean(a && b && (a.slug ?? a.tic ?? a.name) != null &&
   (a.slug ?? a.tic ?? a.name) === (b.slug ?? b.tic ?? b.name) && a.batch === b.batch);
 
-function includeWorkerTargets(targets, workers) {
-  const ids = new Set(targets.flatMap(targetIds));
-  const combined = targets.slice();
-  for (const worker of workers) {
-    if (!targetCoordinates(worker) || typeof worker.target !== 'string' || !worker.target || ids.has(worker.target)) continue;
-    ids.add(worker.target);
-    combined.push({ slug: worker.target, ra_deg: worker.ra_deg, dec_deg: worker.dec_deg, active: true });
-  }
-  return combined;
+export function cupolaMarkers(targets, workers) {
+  return [
+    ...targets.filter(targetCoordinates).map(target => ({ target })),
+    ...workers.filter(worker => worker?.stage !== 'idle' && targetCoordinates(worker)).map(worker => ({ worker })),
+  ];
 }
 
-function fillMarkers(three, marker, targets, workers, selected) {
-  const ids = new Set(workers.flatMap(worker => {
-    const target = worker?.target;
-    return typeof target === 'object' ? targetIds(target) : target == null ? [] : [String(target)];
-  }));
+function fillMarkers(three, marker, markers, selected, selectedLane) {
   const position = [], tint = [], active = [], pinned = [];
-  for (const target of targets) {
-    pushVector(position, icrsToUnitVector(target.ra_deg, target.dec_deg), SKY_RADIUS - 12);
-    tint.push(...(TIER_TINTS[target.tier] ?? TIER_TINTS.T0));
-    active.push(Number(target.active === true || targetIds(target).some(id => ids.has(id))));
-    pinned.push(Number(sameTarget(target, selected)));
+  for (const {target, worker} of markers) {
+    const row = worker ?? target;
+    pushVector(position, icrsToUnitVector(row.ra_deg, row.dec_deg), SKY_RADIUS - 12);
+    tint.push(...(worker ? (selectedLane === worker.lane ? [1, 0.72, 0.37] : [0.32, 0.86, 1]) :
+      TIER_TINTS[target.tier] ?? TIER_TINTS.T0));
+    active.push(Number(Boolean(worker)));
+    pinned.push(Number(Boolean(target && sameTarget(target, selected))));
   }
   marker.geometry.dispose();
   marker.geometry = setAttributes(three, new three.BufferGeometry(), {
@@ -440,6 +434,8 @@ function makeHud(root, listen, close, slew, toggle) {
   const exit = button(top, '2D DECK', close);
   const camera = addElement(top, 'output', {}, { color: '#d2e6e8', letterSpacing: '.07em' });
   camera.setAttribute('aria-live', 'off');
+  const picker = addElement(top, 'select', {className: 'cl-cupola-picker'}, buttonStyle);
+  picker.setAttribute('aria-label', 'Cupola target');
   const bottom = addElement(root, 'div', {}, { ...panel, bottom: 'clamp(12px, 6vh, 62px)', left: '5%' });
   bottom.setAttribute('role', 'group');
   bottom.setAttribute('aria-label', 'Sky coordinates and landmarks');
@@ -463,22 +459,28 @@ function makeHud(root, listen, close, slew, toggle) {
     maxWidth: 'min(70%, 360px)', overflowWrap: 'anywhere',
   });
   tooltip.setAttribute('role', 'tooltip');
-  const pinned = addElement(root, 'output', {}, {
-    position: 'absolute', top: 'clamp(42px, 10vh, 96px)', right: '5%', maxWidth: '55%',
-    pointerEvents: 'none', textAlign: 'right', color: '#baf0de', overflowWrap: 'anywhere',
-  });
+  const pinned = addElement(top, 'output', {className: 'cl-cupola-pinned'}, {color: '#baf0de'});
   pinned.setAttribute('aria-live', 'polite');
   const status = addElement(root, 'div', { textContent: 'Loading Yale BSC5 and Gaia DR3…' }, {
     position: 'absolute', top: '42%', textAlign: 'center', width: '100%',
     pointerEvents: 'none', color: '#c3dfe2',
   });
   status.setAttribute('role', 'status');
-  return { top, exit, camera, toggles, tooltip, pinned, status };
+  return { exit, camera, toggles, picker, tooltip, pinned, status };
 }
 
-function targetReadout(target) {
-  const sign = target.dec_deg < 0 ? '−' : '+';
-  return `${target.name || target.slug || (target.tic != null ? `TIC ${target.tic}` : 'Target')} · ${target.tier || '—'} · ${target.ra_deg.toFixed(3)}° / ${sign}${Math.abs(target.dec_deg).toFixed(3)}°`;
+function targetLabel(target) {
+  const suffix = /-b(\d+)$/.exec(target.batch ?? '');
+  const number = Number(suffix?.[1]);
+  const batch = suffix ? (number >= 100 ? `C${number - 100}` : suffix[1].padStart(2, '0')) : target.batch;
+  const name = target.name || target.slug || `TIC ${target.tic}`;
+  return [batch && `[${batch}]`, name, target.tier].filter(Boolean).join(' ');
+}
+
+function markerReadout({target, worker}) {
+  const {ra_deg, dec_deg} = worker ?? target;
+  const name = worker ? `L${worker.lane} ${worker.target || 'Scanning'}` : targetLabel(target);
+  return `${name} · ${ra_deg.toFixed(3)}° / ${dec_deg >= 0 ? '+' : ''}${dec_deg.toFixed(3)}°`;
 }
 
 const LANDMARKS = { CYGNUS: 'Deneb', SIRIUS: 'Sirius', PLEIADES: 'Alcyone', ORION: 'Betelgeuse', ANDROMEDA: 'M31' };
@@ -518,8 +520,9 @@ export function mountSpaceCupola(container, options = {}) {
   let renderer, three, sky, structure, camera, structureCamera, bezel, marker, grids, catalogue;
   let targets = Array.isArray(options.targets) ? options.targets.filter(targetCoordinates) : [];
   let workers = Array.isArray(options.workers) ? options.workers : [];
-  let plottedTargets = [];
+  let markers = [];
   let selected = options.pinned ?? null;
+  let selectedLane = options.selectedLane ?? null;
   let visible = true, destroyed = false, contextLost = false, activeBeacons = false;
   let frameId = null, previousTime = null, animationTime = 0;
   let width = 0, height = 0;
@@ -531,6 +534,7 @@ export function mountSpaceCupola(container, options = {}) {
   const pointers = new Map();
   let movement = 0, pointerMoved = false;
   let previousCursor = null;
+  let pickerLabels = '';
   let raycaster, pixel, look;
 
   const listen = (element, event, callback, opts) =>
@@ -627,25 +631,53 @@ export function mountSpaceCupola(container, options = {}) {
   }
 
   function refreshMarkers() {
-    plottedTargets = includeWorkerTargets(targets, workers);
-    selected = plottedTargets.find(target => sameTarget(target, selected)) ?? null;
-    hud.pinned.textContent = selected ? targetReadout(selected) : '';
-    if (marker) activeBeacons = fillMarkers(three, marker, plottedTargets, workers, selected);
+    markers = cupolaMarkers(targets, workers);
+    selected = targets.find(target => sameTarget(target, selected)) ?? null;
+    const readout = selected ? markerReadout({target: selected}) : '';
+    if (hud.pinned.textContent !== readout) hud.pinned.textContent = readout;
+    const labels = JSON.stringify(targets.map(targetLabel));
+    if (labels !== pickerLabels) {
+      pickerLabels = labels;
+      hud.picker.replaceChildren();
+      addElement(hud.picker, 'option', {value: '', textContent: 'Choose a recorded target', disabled: true});
+      for (const [index, target] of targets.entries()) {
+        addElement(hud.picker, 'option', {value: String(index), textContent: targetLabel(target)});
+      }
+    }
+    hud.picker.disabled = !targets.length;
+    const value = selected ? String(targets.indexOf(selected)) : '';
+    if (hud.picker.value !== value) hud.picker.value = value;
+    if (marker) activeBeacons = fillMarkers(three, marker, markers, selected, selectedLane);
+    if (previousCursor && pointers.size === 0) updateHover(previousCursor);
     requestFrame();
   }
+
+  function selectTarget(target) {
+    if (!target) return;
+    selected = target;
+    refreshMarkers();
+    options.onSelectTarget?.(target);
+  }
+
+  listen(hud.picker, 'change', () => {
+    const target = targets[hud.picker.value];
+    if (!target) return;
+    selectTarget(target);
+    flyTo(target.ra_deg, target.dec_deg);
+  });
 
   function update(data = {}) {
     if (destroyed) return;
     if (data.targets !== undefined) {
       targets = Array.isArray(data.targets) ? data.targets.filter(targetCoordinates) : [];
-      hud.tooltip.hidden = true;
     }
     if (data.workers !== undefined) workers = Array.isArray(data.workers) ? data.workers : [];
     if (data.pinned !== undefined) selected = data.pinned ?? null;
+    if (data.selectedLane !== undefined) selectedLane = data.selectedLane;
     refreshMarkers();
   }
 
-  function pick(event) {
+  function pick(event, targetsOnly = false) {
     if (!marker || contextLost || !width || !height) return null;
     const { left, top } = canvas.getBoundingClientRect();
     pixel.set((event.clientX - left) * 2 / width - 1, 1 - (event.clientY - top) * 2 / height);
@@ -655,18 +687,19 @@ export function mountSpaceCupola(container, options = {}) {
     raycaster.setFromCamera(pixel, camera);
     let closest;
     for (const hit of raycaster.intersectObject(marker)) {
+      if (targetsOnly && !markers[hit.index]?.target) continue;
       if (!closest || hit.distanceToRay < closest.distanceToRay) closest = hit;
     }
-    return closest ? plottedTargets[closest.index] : null;
+    return closest ? markers[closest.index] : null;
   }
 
   function updateHover(event) {
-    const target = pick(event);
-    canvas.style.cursor = target ? 'pointer' : 'grab';
-    hud.tooltip.hidden = !target;
-    if (!target) return;
+    const hit = pick(event);
+    canvas.style.cursor = hit?.target ? 'pointer' : hit ? 'help' : 'grab';
+    hud.tooltip.hidden = !hit;
+    if (!hit) return;
     const { left, top } = root.getBoundingClientRect();
-    hud.tooltip.textContent = targetReadout(target);
+    hud.tooltip.textContent = markerReadout(hit);
     hud.tooltip.style.left = `${clamp(event.clientX - left + 14, 8, Math.max(8, width - hud.tooltip.offsetWidth - 8))}px`;
     hud.tooltip.style.top = `${clamp(event.clientY - top + 12, 8, Math.max(8, height - hud.tooltip.offsetHeight - 8))}px`;
   }
@@ -725,13 +758,7 @@ export function mountSpaceCupola(container, options = {}) {
   function endPointer(event) {
     if (!pointers.delete(event.pointerId) || pointers.size) return;
     if (event.type === 'pointerup' && !pointerMoved) {
-      const target = pick(event);
-      if (target) {
-        selected = target;
-        hud.pinned.textContent = targetReadout(target);
-        refreshMarkers();
-        options.onSelectTarget?.(target);
-      }
+      selectTarget(pick(event, true)?.target);
     }
     previousCursor = event.pointerType === 'mouse' ? event : null;
     if (previousCursor) updateHover(event);
@@ -751,6 +778,7 @@ export function mountSpaceCupola(container, options = {}) {
 
   listen(root, 'keydown', event => {
     const key = event.key.toLowerCase();
+    if (event.target === hud.picker && key !== 'tab' && key !== 'escape') return;
     const step = state.getState().fov / 23;
     switch (key) {
       case 'a': case 'arrowleft': slew(-step, 0); break;
@@ -762,7 +790,7 @@ export function mountSpaceCupola(container, options = {}) {
       case 'r': state.reset(); break;
       case 'escape': close(); break;
       case 'tab': {
-        const controls = [...root.querySelectorAll('button:not(:disabled)')];
+        const controls = [...root.querySelectorAll('button:not(:disabled), select:not(:disabled)')];
         const focusIndex = controls.indexOf(document.activeElement);
         if (event.shiftKey && focusIndex <= 0) controls.at(-1).focus();
         else if (!event.shiftKey && (focusIndex === -1 || focusIndex === controls.length - 1)) controls[0].focus();
@@ -825,6 +853,7 @@ export function mountSpaceCupola(container, options = {}) {
   }
 
   syncToggles();
+  refreshMarkers();
   hud.exit.focus({ preventScroll: true });
   resize();
 
