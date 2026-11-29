@@ -1008,20 +1008,32 @@ function createToolbar(view) {
   const waveform = canvas();
   const security = node('span', {class: 'cl-signature'});
   const integrity = node('div', {class: 'cl-integrity'});
+  const kofiCupSvg = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none">' +
+    '<path d="M3 6.5h10.5v5.2a3.8 3.8 0 0 1-3.8 3.8H6.8A3.8 3.8 0 0 1 3 11.7V6.5Z" stroke="#ffc275" stroke-width="1.6"/>' +
+    '<path d="M13.5 7.5h1.9a2.1 2.1 0 0 1 0 4.2h-1.9" stroke="#ffc275" stroke-width="1.5"/>' +
+    '<path d="M8.25 12.6c-1.35-.9-2.25-1.7-2.25-2.65a1.3 1.3 0 0 1 2.25-.85 1.3 1.3 0 0 1 2.25.85c0 .95-.9 1.75-2.25 2.65Z" fill="#86edc6"/>' +
+    '<path d="M5.8 3.8c.4-.7.4-1.3 0-2M8.8 3.8c.4-.7.4-1.3 0-2" stroke="#ffc275" stroke-width="1.2" stroke-linecap="round"/>' +
+    '</svg>',
+  );
   const kofiLink = node('a', {
     class: 'cl-kofi-link',
     href: 'https://ko-fi.com/O5O5YFZ0W',
     target: '_blank',
     rel: 'noopener noreferrer',
-    'aria-label': 'Buy Me a Coffee at ko-fi.com',
+    'aria-label': 'Support Cygnus Observatory on Ko-fi',
+    title: 'Support Cygnus Observatory on Ko-fi',
   });
-  const kofiImg = node('img', {
-    class: 'cl-kofi-img',
-    height: '36',
-    src: 'https://storage.ko-fi.com/cdn/kofi6.png?v=6',
-    alt: 'Buy Me a Coffee at ko-fi.com',
+  const kofiIcon = node('img', {
+    class: 'cl-kofi-icon',
+    width: '18',
+    height: '18',
+    src: kofiCupSvg,
+    alt: '',
+    'aria-hidden': 'true',
   });
-  kofiLink.append(kofiImg);
+  const kofiLabel = node('span', {class: 'cl-kofi-label'}, 'KO-FI · SUPPORT');
+  kofiLink.append(kofiIcon, kofiLabel);
   const xo = button('XO', () => view.openXo(), {class: 'cl-xo-toggle', 'aria-label': 'Open Ava Crescentia’s welcome card'});
   let scrubbing = false;
   let pointer = false;
@@ -2070,7 +2082,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     try { storage = window.localStorage; } catch { storage = null; }
     welcome = createXoWelcome(consoleEl, {storage, avatarUrl, voice: xoVoice});
     for (const [key, part] of [
-      ['astrolabe', sky], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
+      ['astrolabe', sky], ['audio', synth], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
     ]) {
       attachXoHelp(part.head, key, {root: consoleEl, signal: view.events.signal, avatarUrl, voice: xoVoice});
     }

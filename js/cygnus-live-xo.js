@@ -8,7 +8,9 @@ export const XO_WELCOME = {
   highlights: [
     { label: 'Sky views', detail: 'Use the Astrolabe to locate targets or open the 3D Cupola to look around the sky.' },
     { label: 'Batch history', detail: 'Select a batch or target on the punch card to review the recorded results.' },
+    { label: 'Observatory radio', detail: 'Use Organon Sonorum below the Astrolabe for cohesive radio chaining and EQ presets.' },
     { label: 'Panel help', detail: 'Select the question mark in a panel for its controls and readouts.' },
+    { label: 'Support the observatory', detail: 'Help keep the live TESS sweep, archive hosting, and soundtrack running via Ko-fi.' },
   ],
 };
 
@@ -18,8 +20,16 @@ export const XO_HELP = {
     title: 'Astrolabe', officer,
     summary: 'The Astrolabe plots recorded targets and active workers with known sky coordinates.',
     tips: [
-      'Switch between the radar and globe views. Drag the globe to rotate it.',
-      'Select a plotted target or choose one from the target menu to inspect its record.',
+      'Switch between 2D Radar and 3D Globe views, scroll inside the frame to zoom, and drag to rotate or orbit.',
+      'Use Reset to return to 1× home view, or select a plotted target to inspect its record.',
+    ],
+  },
+  audio: {
+    title: 'Organon Sonorum', officer,
+    summary: 'The observatory audio deck plays the soundtrack with cohesive radio chaining, equalizer presets, and a live spectrum display.',
+    tips: [
+      'Pick any theme from the menu, or keep Radio On to chain harmonically compatible themes without repeating paths until every combination is exhausted.',
+      'Choose an EQ preset from the dropdown, use the skip button for the next cohesive theme, or press M to mute.',
     ],
   },
   inspector: {
@@ -43,7 +53,7 @@ export const XO_HELP = {
     summary: 'Each lane shows a worker’s current target and processing stage.',
     tips: [
       'Select a lane to filter the targets on the sky map.',
-      'Choose Clear lane filter to restore the full view.',
+      'Choose Clear lane filter to restore all targets.',
     ],
   },
   counters: {
@@ -300,6 +310,17 @@ export function createXoWelcome(container, { storage, onClose, avatarUrl, voice 
     voice, clipId: 'welcome', text: [title, intro, ...highlights.map(item => item.detail)].join(' '),
     portrait, idleLabel: 'Voice Briefing', stopLabel: 'Stop Voice', signal: events.signal,
   });
+  const support = addElement(actions, 'a', {
+    className: 'cl-xo-kofi',
+    href: 'https://ko-fi.com/O5O5YFZ0W',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    textContent: 'Support on Ko-fi ↗',
+  });
+  support.setAttribute('href', 'https://ko-fi.com/O5O5YFZ0W');
+  support.setAttribute('target', '_blank');
+  support.setAttribute('rel', 'noopener noreferrer');
+  support.setAttribute('aria-label', 'Support Cygnus Observatory on Ko-fi');
 
   let dismissed = false;
   let returnFocus;
