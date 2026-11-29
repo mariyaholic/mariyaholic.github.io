@@ -9,7 +9,9 @@ import {
   createTelemetryFSM,
 } from './cygnus-live-anim.js';
 import {createObservatoryAudio} from './cygnus-live-audio.js';
+import {createXoWelcome, attachXoHelp} from './cygnus-live-xo.js';
 
+const SKY_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
 const OUTCOMES = {
   T0: ['0', 't0'],
   T1: ['1', 't1'],
@@ -572,7 +574,7 @@ function createPunchCard(view, fullUrl) {
 
   function resetReveal() { revealed = null; }
 
-  return {el, surface: well, fsm, update, updatePreview, invalidate, resetReveal, paint};
+  return {el, head, surface: well, fsm, update, updatePreview, invalidate, resetReveal, paint};
 }
 
 function workerDetail(worker) {
@@ -666,7 +668,7 @@ function createBus(view) {
     });
   }
 
-  return {el, surface: well, fsm, update, invalidate, paint};
+  return {el, head, surface: well, fsm, update, invalidate, paint};
 }
 
 function createAstrolabe(view) {
@@ -677,6 +679,13 @@ function createAstrolabe(view) {
     updateMode();
     view.requestPaint();
   }, {'aria-label': 'Switch between polar radar and 3D globe'});
+  const tools = node('div', {class: 'cl-panel-tools'});
+  const filters = node('div', {class: 'cl-tier-filters', role: 'group', 'aria-label': 'Plotted target tiers'});
+  const tierButtons = ['ALL', ...SKY_TIERS].map(tier => {
+    const control = button(tier.toUpperCase(), () => view.toggleTier(tier), {'data-tier': tier});
+    filters.append(control);
+    return [tier, control];
+  });
   const well = node('div', {class: 'cl-surface cl-sky'});
   const plate = canvas();
   const hint = node('span', {class: 'cl-well-label cl-sky-hint', 'aria-hidden': 'true'}, 'Drag to orbit');
@@ -688,7 +697,8 @@ function createAstrolabe(view) {
   const position = node('span', {class: 'cl-coordinates'});
   picker.append(emptyOption, choices);
   well.append(plate, hint, tooltip);
-  head.append(mode);
+  tools.append(mode, filters);
+  head.append(tools);
   foot.append(picker, position);
   el.append(well, foot);
   let targets = [];
@@ -701,7 +711,8 @@ function createAstrolabe(view) {
   }
 
   function closest(x, y) {
-    return fsm.pickTarget(x, y);
+    const target = fsm.pickTarget(x, y);
+    return target && view.isTierVisible(target) ? target : null;
   }
 
   bindCanvasPointer(plate, well, fsm, view, {
@@ -717,28 +728,37 @@ function createAstrolabe(view) {
   updateMode();
 
   function update(model) {
-    targets = model.visible.filter(target => Number.isFinite(target.ra_deg) && Number.isFinite(target.dec_deg));
+    for (const [tier, control] of tierButtons) {
+      const enabled = tier === 'ALL' ? view.tierFilter.size === SKY_TIERS.length : view.tierFilter.has(tier);
+      control.setAttribute('aria-pressed', String(enabled));
+    }
+    targets = model.visible.filter(target => view.isTierVisible(target) &&
+      Number.isFinite(target.ra_deg) && Number.isFinite(target.dec_deg));
     keyed(choices, targets, cellKey, () => node('option'), (option, target) => {
       const value = cellKey(target);
       const label = `[${batchTag(model, target.batch)}] ${targetLabel(target)}`;
       if (option.value !== value) option.value = value;
       if (option.textContent !== label) option.textContent = label;
     });
-    emptyOption.textContent = !targets.length && model.worker
-      ? 'No recorded targets for this lane' : 'TARGET // —';
+    let hint = 'TARGET // —';
+    if (!targets.length) {
+      if (view.tierFilter.size < SKY_TIERS.length) hint = 'No plotted targets';
+      else if (model.worker) hint = 'No recorded targets for this lane';
+    }
+    emptyOption.textContent = hint;
   }
 
   function updatePreview(target, hovered) {
     const pinned = view.pinned;
-    const locked = pinned && !pinned.summary ? pinned : null;
+    const locked = pinned && !pinned.summary && view.isTierVisible(pinned) ? pinned : null;
     plotted = locked && !targets.some(row => cellKey(row) === cellKey(locked)) ? [...targets, locked] : targets;
     picker.disabled = !targets.length;
     const currentKey = cellKey(locked);
     const value = targets.some(row => cellKey(row) === currentKey) ? currentKey : '';
     if (picker.value !== value) picker.value = value;
     fsm.setLockedTarget(locked);
-    position.textContent = target ? coordinates(target) : 'ICRS J2015.5';
-    tooltip.hidden = !hovered || hovered.summary;
+    position.title = position.textContent = target && view.isTierVisible(target) ? coordinates(target) : 'ICRS J2015.5';
+    tooltip.hidden = !hovered || hovered.summary || !view.isTierVisible(hovered);
     if (!tooltip.hidden) tooltip.textContent = `[${batchTag(view.model, hovered.batch)}] ${targetName(hovered)} · ${hovered.tier}`;
   }
 
@@ -750,7 +770,7 @@ function createAstrolabe(view) {
     });
   }
 
-  return {el, surface: well, fsm, update, updatePreview, paint};
+  return {el, head, surface: well, fsm, update, updatePreview, paint};
 }
 
 function createInspector(view) {
@@ -863,6 +883,7 @@ function createInspector(view) {
       values[index].textContent = Number.isFinite(value) ?
         value.toLocaleString('en-US', {maximumSignificantDigits: 6}) + unit : '';
     }
+    for (const dd of values) dd.title = dd.textContent;
     caption.textContent = target.depth_ppm > 0 ? '√δ DISK MODEL' : 'POSITIVE DEPTH REQUIRED';
   }
 
@@ -872,7 +893,7 @@ function createInspector(view) {
     if (p) fsm.paint(p.ctx, p.width, p.height, {colors, target, transparent: true});
   }
 
-  return {el, surface: well, fsm, update, paint};
+  return {el, head, surface: well, fsm, update, paint};
 }
 
 function createToolbar(view) {
@@ -923,6 +944,7 @@ function createToolbar(view) {
     view.audio?.toggle();
     updateAudio();
   }, {class: 'cl-audio-toggle', 'aria-pressed': 'true'});
+  const xo = button('XO', () => view.openXo(), {class: 'cl-xo-toggle', 'aria-label': 'Open Ava Crescentia’s welcome card'});
   let scrubbing = false;
   let pointer = false;
   let clockSecond = -1;
@@ -934,7 +956,7 @@ function createToolbar(view) {
   scrub.append(track, frame);
   integrity.append(healthBadge, security);
   health.append(clock, waveform, integrity, trackSelect, audioBtn);
-  controls.append(rocker, cupolaBtn, play, speed, run);
+  controls.append(rocker, cupolaBtn, play, speed, run, xo);
   el.append(controls, scrub, health);
 
   trackSelect.addEventListener('change', () => {
@@ -1059,11 +1081,8 @@ function createToolbar(view) {
           const groupTracks = tracks.filter(t => t.group === gid);
           if (!groupTracks.length) continue;
           const optgroup = node('optgroup', {label: group.label});
-          for (const item of groupTracks) {
-            const label = item.genre ? `${item.title} [${item.genre}]` : item.title;
-            const opt = node('option', {value: item.id}, label);
-            opt.title = `${label} · ${item.mode}, ${item.bpm} BPM`;
-            optgroup.append(opt);
+          for (const track of groupTracks) {
+            optgroup.append(node('option', {value: track.id}, track.title));
           }
           trackSelect.append(optgroup);
         }
@@ -1133,31 +1152,239 @@ function countersFor(state) {
   };
 }
 
-function createCounters() {
+const DAY_MS = 86_400_000;
+const HISTORY_METRICS = {
+  PROCESSED: 'Cumulative targets in completed batches',
+  'FINDINGS/HR': 'Findings per hour by batch',
+  '24H': 'Findings in the 24 hours ending at each batch',
+  '7D': 'Findings in the seven days ending at each batch',
+  PROJECT: 'Cumulative findings in completed batches',
+};
+
+function historyValues(series, metric) {
+  const windowMs = {'24H': DAY_MS, '7D': 7 * DAY_MS}[metric];
+  if (!windowMs) {
+    const field = {PROCESSED: 'cumulativeTargets', 'FINDINGS/HR': 'ratePerHr', PROJECT: 'cumulativeFindings'}[metric];
+    return series.map(row => row[field]);
+  }
+  let start = 0;
+  let end = 0;
+  let findings = 0;
+  return series.map(row => {
+    while (end < series.length && series[end].finishedMs <= row.finishedMs) findings += series[end++].findings;
+    while (series[start].finishedMs < row.finishedMs - windowMs) findings -= series[start++].findings;
+    return findings;
+  });
+}
+
+function historyPlot() {
+  const svgNode = tag => document.createElementNS?.('http://www.w3.org/2000/svg', tag) ?? node(tag);
+  const el = svgNode('svg');
+  el.setAttribute('viewBox', '0 0 100 100');
+  el.setAttribute('preserveAspectRatio', 'none');
+  el.setAttribute('aria-hidden', 'true');
+  const line = svgNode('path');
+  line.setAttribute('vector-effect', 'non-scaling-stroke');
+  el.append(line);
+  return {
+    el,
+    draw(rows, values) {
+      const span = rows.at(-1)?.finishedMs - rows[0]?.finishedMs;
+      const max = values.reduce((top, value) => Number.isFinite(value) ? Math.max(top, value) : top, 1);
+      const points = [];
+      let path = '';
+      let connected = false;
+      for (const [index, row] of rows.entries()) {
+        const value = values[index];
+        if (!Number.isFinite(value)) {
+          connected = false;
+          continue;
+        }
+        const x = span > 0 ? (row.finishedMs - rows[0].finishedMs) / span * 100 : 50;
+        const y = 100 - value / max * 100;
+        points.push({key: `${row.run}/${row.cycle}`, row, value, x, y});
+        path += connected ? ` L${x} ${y}` : ` M${x} ${y} h0`;
+        connected = true;
+      }
+      line.setAttribute('d', path.trim());
+      return points;
+    },
+  };
+}
+
+function createHistory(view) {
+  const strip = historyPlot();
+  const bar = button('', () => open('PROCESSED', bar), {
+    class: 'cl-history-bar', 'aria-label': 'Open processed batch history', 'aria-expanded': 'false',
+  });
+  bar.append(node('span', {}, 'Batch history'), strip.el);
+  const zoom = node('section', {class: 'cl-history-zoom', 'aria-label': 'Batch history', hidden: ''});
+  const close = button('×', dismiss, {'aria-label': 'Close batch history'});
+  const heading = node('div', {class: 'cl-history-heading'});
+  heading.append(node('h3', {}, 'Batch history'), close);
+  const metrics = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History metric'});
+  const ranges = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History range'});
+  const description = node('p', {class: 'cl-caption'});
+  const plot = historyPlot();
+  const chart = node('div', {class: 'cl-history-chart'});
+  const markers = node('div', {class: 'cl-history-markers', role: 'group', 'aria-label': 'Completed batches'});
+  chart.append(plot.el, markers);
+  const axis = node('div', {class: 'cl-history-axis'});
+  const startTime = node('time');
+  const endTime = node('time');
+  axis.append(startTime, endTime);
+  const detail = node('p', {class: 'cl-history-detail', 'aria-live': 'polite'});
+  let series = [];
+  let metric = 'PROCESSED';
+  let range = 'ALL';
+  let selected;
+  let trigger;
+  let points = [];
+  let zoomWindows = [];
+  const metricButtons = Object.keys(HISTORY_METRICS).map(key => {
+    const tab = button(key, () => { metric = key; render(); }, {class: 'cl-history-metric'});
+    metrics.append(tab);
+    return [key, tab];
+  });
+  const rangeButtons = ['ALL', '7D', '24H', 'LAST 10'].map(key => {
+    const control = button(key, () => {
+      range = key;
+      zoomWindows = [];
+      render();
+    }, {class: 'cl-history-range'});
+    ranges.append(control);
+    return [key, control];
+  });
+  const zoomIn = button('+', () => {
+    const span = points.at(-1).row.finishedMs - points[0].row.finishedMs;
+    const center = points.find(point => point.key === selected).row.finishedMs;
+    zoomWindows.push([center - span / 4, center + span / 4]);
+    render();
+    if (zoomIn.disabled) zoomOut.focus();
+  }, {'aria-label': 'Zoom in on selected batch'});
+  const zoomOut = button('−', () => {
+    zoomWindows.pop();
+    render();
+    if (zoomOut.disabled) zoomIn.focus();
+  }, {'aria-label': 'Zoom out of batch history'});
+  ranges.append(zoomIn, zoomOut);
+  zoom.append(heading, metrics, ranges, description, chart, axis, detail);
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !zoom.hidden && zoom.contains(document.activeElement)) {
+      event.preventDefault();
+      dismiss();
+    }
+  }, {signal: view.events.signal});
+
+  function open(key, control) {
+    if (trigger !== control) trigger?.setAttribute('aria-expanded', 'false');
+    trigger = control;
+    trigger.setAttribute('aria-expanded', 'true');
+    metric = key;
+    zoom.hidden = false;
+    render();
+    close.focus();
+  }
+
+  function dismiss() {
+    zoom.hidden = true;
+    trigger?.setAttribute('aria-expanded', 'false');
+    trigger?.focus();
+    trigger = null;
+  }
+
+  function render() {
+    const values = historyValues(series, metric);
+    const visible = [];
+    const shown = [];
+    const through = Math.max(Date.now(), series.at(-1)?.finishedMs ?? 0);
+    const since = through - ({'24H': DAY_MS, '7D': 7 * DAY_MS}[range] ?? Infinity);
+    const [min, max] = zoomWindows.at(-1) ?? [-Infinity, Infinity];
+    for (const [index, row] of series.entries()) {
+      const time = row.finishedMs;
+      if (time < since || time < min || time > max || (range === 'LAST 10' && index < series.length - 10)) continue;
+      visible.push(row);
+      shown.push(values[index]);
+    }
+    points = plot.draw(visible, shown);
+    const point = points.find(entry => entry.key === selected) ?? points.at(-1);
+    selected = point?.key;
+    for (const [key, tab] of metricButtons) tab.setAttribute('aria-pressed', String(key === metric));
+    for (const [key, control] of rangeButtons) control.setAttribute('aria-pressed', String(key === range));
+    zoomIn.disabled = points.length < 2 || points.at(-1).row.finishedMs === points[0].row.finishedMs;
+    zoomOut.disabled = !zoomWindows.length;
+    description.textContent = HISTORY_METRICS[metric];
+    chart.hidden = axis.hidden = !point;
+    for (const [label, row] of [[startTime, visible[0]], [endTime, visible.at(-1)]]) {
+      label.textContent = label.dateTime = row?.finishedUtc ?? '';
+    }
+    const focused = document.activeElement;
+    keyed(markers, points, entry => entry.key, entry => button('', () => {
+      selected = entry.key;
+      render();
+    }, {class: 'cl-history-point'}), (control, {key, row, x, y}) => {
+      control.style.left = `${x}%`;
+      control.style.top = `${y}%`;
+      control.setAttribute('aria-label', `${row.cycle} · ${row.finishedUtc}`);
+      control.setAttribute('aria-pressed', String(key === selected));
+      control.title = `${row.cycle} · ${row.finishedUtc}`;
+    });
+    if (focused?.matches('.cl-history-point') && !focused.isConnected) close.focus();
+    let message = metric === 'FINDINGS/HR' && visible.length
+      ? 'No batch rates available in this range.' : 'No completed batches in this range.';
+    if (point) {
+      const {row, value} = point;
+      const rate = Number.isFinite(row.ratePerHr) ? `${row.ratePerHr}/hr` : 'Rate unavailable';
+      message = `${row.cycle} · ${row.finishedUtc} · ${row.targets} targets · ${row.findings} findings · ${rate} · ` +
+        `Cumulative ${row.cumulativeTargets} targets / ${row.cumulativeFindings} findings`;
+      if (metric === '24H' || metric === '7D') message += ` · ${value} findings over ${metric.toLowerCase()}`;
+    }
+    if (detail.textContent !== message) detail.textContent = message;
+  }
+
+  function update(next) {
+    if (series === next) return;
+    series = next ?? [];
+    strip.draw(series, historyValues(series, 'PROCESSED'));
+    if (!zoom.hidden) render();
+  }
+
+  return {bar, zoom, open, update};
+}
+
+function createCounters(view) {
   const fsm = createTelemetryFSM();
   const signatureCounts = createTelemetryFSM();
-  const el = node('dl', {class: 'cl-totals', 'aria-label': 'Sweep telemetry'});
+  const el = node('section', {class: 'cl-totals', 'aria-label': 'Sweep telemetry'});
+  const head = node('div', {class: 'cl-panel-head'});
+  head.append(node('h2', {}, 'Sweep Telemetry'));
+  const stats = node('dl', {class: 'cl-stat-grid'});
+  const history = createHistory(view);
   const labels = ['PROCESSED / GOAL', 'BATCHES', 'T0 NULL', 'T1/T2 CANDIDATES', 'T3 HOLDS', 'VERIFIED / DROPPED'];
   const values = labels.map(label => {
     const cell = node('div', {class: 'cl-stat'});
     const dd = node('dd');
     cell.append(node('dt', {}, label), dd);
-    el.append(cell);
+    stats.append(cell);
     return dd;
   });
+  const processedControl = button('—', () => history.open('PROCESSED', processedControl), {
+    class: 'cl-processed-history', 'aria-expanded': 'false', title: 'Open processed batch history',
+  });
+  values[0].append(processedControl);
   const pair = node('span', {'aria-hidden': 'true'});
   const verification = node('span', {class: 'cl-sr-only'});
   values[5].append(pair, verification);
   const cadence = node('div', {class: 'cl-cadence', role: 'group', 'aria-label': 'Findings rate and period totals'});
   const cadenceItems = ['FINDINGS/HR', '24H', '7D', 'PROJECT'].map(title => {
-    const item = node('span', {class: 'cl-cadence-item'});
+    const item = button('', () => history.open(title, item), {class: 'cl-cadence-item', 'aria-expanded': 'false'});
     const labelEl = node('span', {class: 'cl-cadence-label'}, title);
     const valEl = node('strong', {class: 'cl-cadence-value'}, '—');
     item.append(labelEl, valEl);
     cadence.append(item);
     return {item, valEl};
   });
-  el.append(cadence);
+  el.append(head, stats, cadence, history.bar, history.zoom);
   let goal;
   const formatter = new Intl.NumberFormat('en', {maximumFractionDigits: 0});
   const rateFmt = new Intl.NumberFormat('en', {minimumFractionDigits: 1, maximumFractionDigits: 1});
@@ -1172,6 +1399,7 @@ function createCounters() {
     signatureCounts.setTargets({processed: counts.verified, closed: counts.dropped});
     verification.textContent = counts.text;
     const r = state.rollups;
+    history.update(r?.historySeries);
     if (r) {
       const rateText = r.rateFindingsPerHr == null ? '—' : `${rateFmt.format(r.rateFindingsPerHr)}/hr`;
       cadenceItems[0].valEl.textContent = rateText;
@@ -1208,10 +1436,17 @@ function createCounters() {
       `${number(processed)} / ${goal == null ? '—' : number(goal)}`,
       number(batches), number(T0), `${number(T1)} / ${number(T2)}`, number(T3),
     ];
-    for (const [i, label] of labels.entries()) if (values[i].textContent !== label) values[i].textContent = label;
+    for (const [i, label] of labels.entries()) {
+      const value = i === 0 ? processedControl : values[i];
+      if (value.textContent !== label) value.textContent = label;
+    }
+    const processedLabel = `Processed / goal · ${labels[0]} · Open batch history`;
+    if (processedControl.getAttribute('aria-label') !== processedLabel) {
+      processedControl.setAttribute('aria-label', processedLabel);
+    }
   }
 
-  return {el, fsm, update, updateVerification, step, paint};
+  return {el, head, fsm, update, updateVerification, step, paint};
 }
 
 function createSummary(view, fullUrl) {
@@ -1363,9 +1598,17 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   let cupola = null;
   let cupolaOpening = false;
   let cupolaToken = 0;
+  let welcome = null;
+  const tierFilter = new Set(SKY_TIERS);
 
   const view = {
     compact, engine, events, state: engine.getState(), requestPaint, pin, unpin, clearPin, toggleCupola,
+    tierFilter, toggleTier,
+    isTierVisible(target) {
+      const closed = /^(?:closed|reject(?:ed)?)(?:$|[ _-])/i.test(target.disposition ?? '');
+      return tierFilter.has(closed ? 'closed' : target.tier);
+    },
+    openXo() { welcome?.open(); },
     get audio() { return audio; },
     get model() { return model; },
     get pinned() { return pinned; },
@@ -1430,7 +1673,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     doc: document,
     onChange: () => toolbar?.updateAudio(),
   });
-  const counters = compact ? null : createCounters();
+  const counters = compact ? null : createCounters(view);
   const bus = compact ? null : createBus(view);
   const sky = compact ? null : createAstrolabe(view);
   const inspector = compact ? null : createInspector(view);
@@ -1447,6 +1690,32 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   }
   consoleEl.append(status);
   root.append(consoleEl);
+
+  if (!compact) {
+    let storage;
+    try { storage = window.localStorage; } catch { storage = null; }
+    welcome = createXoWelcome(consoleEl, {storage});
+    for (const [key, part] of [
+      ['astrolabe', sky], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
+    ]) {
+      attachXoHelp(part.head, key, {root: consoleEl, signal: view.events.signal});
+    }
+  }
+
+  function toggleTier(tier) {
+    if (tier === 'ALL') {
+      for (const value of SKY_TIERS) tierFilter.add(value);
+    } else if (SKY_TIERS.includes(tier)) {
+      if (!tierFilter.delete(tier)) tierFilter.add(tier);
+    } else {
+      return;
+    }
+    if (pointerPreview && pointerPreview.owner.parentNode === sky.surface && !view.isTierVisible(pointerPreview.target)) {
+      view.preview(pointerPreview.owner, null);
+    }
+    dirty = previewDirty = true;
+    requestPaint();
+  }
 
   function closeCupola() {
     cupolaToken += 1;
@@ -1474,11 +1743,10 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       cupolaOpening = false;
       cupola = mod.mountSpaceCupola(document.body, {
         catalogue: skyCatalogue,
-        targets: cupolaTargets(),
-        workers: model.workers,
-        selectedLane: view.state.selectedWorkerLane,
-        pinned: view.pinned ?? null,
+        ...cupolaData(),
+        onToggleTier: toggleTier,
         onSelectTarget: target => pin(target),
+        onUnpin: () => unpin(),
         onClose: () => { if (token === cupolaToken) closeCupola(); },
       });
       if (view.pinned) cupola.focusTarget(view.pinned);
@@ -1487,7 +1755,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     });
   }
 
-  function cupolaTargets() {
+  function cupolaData() {
     const targets = [...model.visible];
     for (const worker of model.workers) {
       if (!worker.target || worker.stage === 'idle' || (model.worker && model.worker !== worker) ||
@@ -1502,7 +1770,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     }
     const pinned = view.pinned;
     if (pinned && !pinned.summary && !targets.some(row => cellKey(row) === cellKey(pinned))) targets.push(pinned);
-    return targets;
+    return {targets, workers: model.workers, pinned, selectedLane: view.state.selectedWorkerLane, tierFilter: [...tierFilter]};
   }
 
   function resolvePin() {
@@ -1693,6 +1961,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
         runId(state.activeRun), view.pinned && `Pinned ${targetName(view.pinned)}`,
         historyNote.hidden ? null : historyNote.textContent].filter(Boolean).join(' · ');
       if (status.textContent !== message) status.textContent = message;
+      cupola?.update(cupolaData());
     }
     if (previewDirty) {
       previewDirty = false;
@@ -1707,9 +1976,6 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       card.updatePreview(current, pointerPreview?.owner.matches('.cl-punch-cell, .cl-punch-summary') ? hovered : null);
       sky?.updatePreview(skyCurrent, hovered);
       inspector?.update(current, isHover ? 'hover' : pinned ? 'pinned' : 'latest');
-      if (cupola) {
-        cupola.update({targets: cupolaTargets(), workers: model.workers, pinned, selectedLane: view.state.selectedWorkerLane});
-      }
     }
     colors ??= palette(root);
     if (backdropFsm) {
@@ -1822,6 +2088,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
 
   function destroy() {
     events.abort();
+    welcome?.destroy();
     closeCupola();
     clearPendingLink();
     resize?.disconnect();
