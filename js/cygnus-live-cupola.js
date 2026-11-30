@@ -1,5 +1,6 @@
 import { attachXoHelp } from './cygnus-live-xo.js';
 import { companionCertaintyFor, paintModeledCompanion } from './cygnus-live-anim.js';
+import { batchLaneKind, deduplicateTargets, targetIdentity } from './cygnus-live-engine.js';
 
 const DEG = Math.PI / 180;
 const SKY_RADIUS = 880;
@@ -625,12 +626,31 @@ const TIER_TINTS = {
 const FILTER_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
 const markerTier = target => /^(?:closed|reject(?:ed)?)(?:$|[ _-])/i.test(target.disposition ?? '')
   ? 'closed' : target.tier;
-const sameTarget = (a, b) => a === b || Boolean(a && b && (a.slug ?? a.tic ?? a.name) != null &&
-  (a.slug ?? a.tic ?? a.name) === (b.slug ?? b.tic ?? b.name) && a.batch === b.batch);
+const cupolaTargetKey = target => target.slug != null || Number.isSafeInteger(target.tic) && target.tic > 0
+  ? targetIdentity(target) : null;
+const sameTarget = (a, b) => a === b || Boolean(a && b && (
+  cupolaTargetKey(a) !== null ? cupolaTargetKey(a) === cupolaTargetKey(b) :
+    a.name != null && a.name === b.name && a.batch === b.batch));
+
+function targetRoster(targets) {
+  if (!Array.isArray(targets)) return [];
+  const groups = new Map();
+  for (const target of targets.filter(targetCoordinates)) {
+    const key = cupolaTargetKey(target) ?? target;
+    const rows = groups.get(key) ?? [];
+    rows.push(target);
+    groups.set(key, rows);
+  }
+  return Array.from(groups.values(), rows => {
+    const recorded = rows.filter(row => !row.workerOnly);
+    const eligible = recorded.length ? recorded : rows;
+    return eligible.length === 1 ? eligible[0] : deduplicateTargets(eligible)[0];
+  });
+}
 
 export function cupolaMarkers(targets, workers, tierFilter) {
   return [
-    ...targets.filter(target => targetCoordinates(target) && (!tierFilter || tierFilter.has(markerTier(target))))
+    ...targetRoster(targets).filter(target => !tierFilter || tierFilter.has(markerTier(target)))
       .map(target => ({ target })),
     ...workers.filter(worker => worker?.stage !== 'idle' && targetCoordinates(worker)).map(worker => ({ worker })),
   ];
@@ -831,7 +851,10 @@ const signed = value => value < 0 || Object.is(value, -0) ? '−' : '+';
 const targetName = target => target.name || target.slug || (target.tic != null ? `TIC ${target.tic}` : MISSING);
 
 function batchBadge(batch) {
+  const lane = batchLaneKind(batch);
   const suffix = /-b(\d+)$/.exec(batch ?? '');
+  if (lane === 't2_triage') return { text: '[T2→T3]', shard: 'triage' };
+  if (lane === 't1_recovery' && suffix) return { text: `[R${Number(suffix[1])}]`, shard: 'recovery' };
   if (!suffix) return { text: batch ? `[${batch}]` : MISSING };
   const number = Number(suffix[1]);
   return number >= 100 ? { text: `[C${number - 100}]`, shard: 'colab' } :
@@ -1096,6 +1119,10 @@ function makeBriefer(root, listen, actions) {
     stats[key] = { item, value: addElement(item, 'dd') };
   }
   const status = addElement(panel, 'p', { className: 'cl-cupola-briefer-status' });
+  const trail = addElement(panel, 'div', { className: 'cl-cupola-briefer-trail', hidden: true }, {
+    color: 'var(--cl-cupola-mint, #baf0de)', overflowWrap: 'anywhere',
+  });
+  trail.setAttribute('aria-label', 'Tier transition history');
   const visuals = makeBrieferVisuals(panel);
   const controls = addElement(panel, 'div', { className: 'cl-cupola-briefer-actions' });
   const buttons = {};
@@ -1115,6 +1142,7 @@ function makeBriefer(root, listen, actions) {
     title.textContent = worker ? worker.target || MISSING : targetName(target);
     const { text, shard } = batchBadge(row.batch ?? row.cycle);
     badge.textContent = text;
+    badge.style.color = shard === 'triage' ? 'var(--cl-cupola-gold, #ffd181)' : '';
     if (shard) badge.dataset.shard = shard;
     else delete badge.dataset.shard;
     const {ra_deg, dec_deg} = row;
@@ -1140,6 +1168,18 @@ function makeBriefer(root, listen, actions) {
       value.textContent = values[key];
     }
     status.textContent = worker ? worker.stage || MISSING : target.disposition || target.status || MISSING;
+    const transitions = worker ? [] : target.transitions ?? [];
+    const history = transitions.length ? transitions : !worker && row.prior_tier && row.prior_tier !== row.tier
+      ? [{ from_tier: row.prior_tier, to_tier: row.tier, disposition: row.disposition }] : [];
+    const steps = history.map(({ from_tier, to_tier, disposition }) =>
+      `${from_tier} → ${to_tier}${disposition ? ` · ${disposition}` : ''}`);
+    const lines = JSON.stringify(steps);
+    if (trail.dataset.steps !== lines) {
+      trail.dataset.steps = lines;
+      trail.replaceChildren();
+      for (const textContent of steps) addElement(trail, 'div', { textContent });
+    }
+    trail.hidden = steps.length === 0;
     buttons.prev.disabled = !prev;
     buttons.next.disabled = !next;
     buttons.unpin.disabled = !hasPinned;
@@ -1188,7 +1228,7 @@ export function mountSpaceCupola(container, options = {}) {
 
   let renderer, three, sky, structure, camera, structureCamera, bezel, marker, grids, catalogue;
   let closeUp, simulation;
-  let targets = Array.isArray(options.targets) ? options.targets.filter(targetCoordinates) : [];
+  let targets = targetRoster(options.targets);
   let workers = Array.isArray(options.workers) ? options.workers : [];
   let tierFilter = new Set(options.tierFilter ?? FILTER_TIERS);
   let markers = [];
@@ -1498,7 +1538,7 @@ export function mountSpaceCupola(container, options = {}) {
   function update(data = {}) {
     if (destroyed) return;
     if (data.targets !== undefined) {
-      targets = Array.isArray(data.targets) ? data.targets.filter(targetCoordinates) : [];
+      targets = targetRoster(data.targets);
     }
     if (data.workers !== undefined) workers = Array.isArray(data.workers) ? data.workers : [];
     if (data.tierFilter !== undefined) {
