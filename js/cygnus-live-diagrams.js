@@ -2260,9 +2260,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   root.append(consoleEl);
 
   if (!compact) {
-    let storage;
-    try { storage = window.localStorage; } catch { storage = null; }
-    welcome = createXoWelcome(consoleEl, {storage, avatarUrl, voice: xoVoice});
+    welcome = createXoWelcome(consoleEl, {storage: null, avatarUrl, voice: xoVoice});
     for (const [key, part] of [
       ['astrolabe', sky], ['audio', synth], ['inspector', inspector], ['punchcard', card], ['bus', bus], ['counters', counters],
     ]) {
