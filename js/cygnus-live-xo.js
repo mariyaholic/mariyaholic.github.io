@@ -326,7 +326,6 @@ export function createXoWelcome(container, { storage, onClose, avatarUrl, voice 
   let dismissed = false;
   let returnFocus;
   try {
-    if (storage === undefined) storage = document.defaultView?.localStorage;
     dismissed = Boolean(storage?.getItem(WELCOME_KEY));
   } catch {
     // The briefing is still available when browser storage is blocked.
