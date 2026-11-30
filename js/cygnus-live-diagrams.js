@@ -948,9 +948,10 @@ function createInspector(view) {
   }, {class: 'cl-follow', hidden: ''});
   const well = node('div', {class: 'cl-surface cl-silhouette'});
   const plate = canvas();
+  const titleRow = node('div', {class: 'cl-inspector-title-row', hidden: ''});
   const title = node('h3');
   const batch = node('p', {class: 'cl-target-batch', hidden: ''});
-  const trail = node('p', {class: 'cl-target-transitions', hidden: ''});
+  const trail = node('span', {class: 'cl-target-transitions', hidden: ''});
   const source = node('p', {class: 'cl-target-source', hidden: ''});
   const summaryNote = node('p', {class: 'cl-summary-note', hidden: ''});
   const caption = node('p', {class: 'cl-caption'});
@@ -970,8 +971,9 @@ function createInspector(view) {
   tools.append(mode, steps, follow);
   head.append(tools);
   well.append(plate, summaryNote);
+  titleRow.append(title, trail);
   const readout = node('div', {class: 'cl-inspector-readout'});
-  readout.append(source, title, batch, measurements, caption, starModel, trail);
+  readout.append(source, titleRow, batch, measurements, caption, starModel);
   el.append(well, readout);
   bindCanvasPointer(plate, well, fsm, view);
   el.addEventListener('keydown', event => {
@@ -988,11 +990,14 @@ function createInspector(view) {
     follow.hidden = !view.pinned;
     follow.textContent = isLive(view.state) ? 'UNPIN / FOLLOW LATEST' : 'UNPIN';
     title.textContent = target ? targetName(target) : '';
-    title.hidden = !target;
+    titleRow.hidden = title.hidden = !target;
     batch.hidden = source.hidden = !target;
     const transitions = target ? targetTransitions(target) : [];
+    const trailText = transitions.map(transitionLabel).join(' / ');
     trail.hidden = !transitions.length;
-    trail.textContent = transitions.map(transitionLabel).join(' / ');
+    trail.textContent = trailText;
+    if (trailText) trail.setAttribute('title', trailText);
+    else trail.removeAttribute('title');
     measurements.hidden = !target || Boolean(target.summary);
     summaryNote.hidden = !target?.summary;
     plate.hidden = Boolean(target?.summary);

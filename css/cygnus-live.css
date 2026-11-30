@@ -299,7 +299,9 @@ body.cl-page .skip:focus {
   overflow-wrap: anywhere; pointer-events: none;
 }
 
-.cl-inspector-readout { min-block-size: 13.5rem; }
+.cl-inspector-readout { block-size: 13.5rem; overflow: hidden; }
+.cl-inspector-title-row { display: flex; align-items: baseline; gap: .5rem; min-width: 0; margin: .375rem 0 .25rem; }
+.cl-inspector-title-row[hidden] { display: none; }
 .cl-target-source, .cl-target-batch { margin: .35rem 0 0; font-size: .6875rem; overflow-wrap: anywhere; }
 .cl-target-source { color: var(--cl-mint); }
 .cl-target-source[data-selection="pinned"] { color: var(--cl-amber); }
@@ -312,8 +314,8 @@ body.cl-page .skip:focus {
 .cl-console .cl-inspector .cl-follow { color: var(--cl-mint); }
 
 .cl-inspector h3 {
-  margin: .375rem 0 .25rem; color: var(--cl-amber); font: 600 .875rem/1.35 var(--cl-display, var(--cl-font));
-  font-variant-numeric: tabular-nums; letter-spacing: .09em; text-transform: uppercase; overflow-wrap: anywhere;
+  flex: 0 0 auto; margin: 0; color: var(--cl-amber); font: 600 .875rem/1.35 var(--cl-display, var(--cl-font));
+  font-variant-numeric: tabular-nums; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap;
 }
 .cl-caption { color: var(--cl-muted); font-size: .6875rem; margin: 0; }
 .cl-inspector .cl-caption { margin-top: .35rem; }
@@ -597,8 +599,9 @@ body.cl-page .skip:focus {
 }
 .cl-punch-cell[data-upgraded="true"]::after { background: var(--cl-transition-mark, var(--cl-amber)); }
 .cl-target-transitions {
-  margin: .55rem 0 0; padding: .25rem .5rem; color: var(--cl-cyan); border-inline-start: 2px solid var(--cl-amber);
-  font: 400 .8125rem/1.5 var(--cl-font); overflow-wrap: anywhere;
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: .05rem .4rem; color: var(--cl-cyan);
+  border-inline-start: 2px solid var(--cl-amber); font: 400 .6875rem/1.35 var(--cl-font);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .cl-card :focus-visible { outline-offset: -2px; }
 .cl-preview {
@@ -836,7 +839,7 @@ body.cl-page .skip:focus {
   .cl-sky-foot { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .cl-coordinates { text-align: start; }
   .cl-measurements { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cl-inspector-readout { min-block-size: 16.5rem; }
+  .cl-inspector-readout { block-size: 16.5rem; }
   .cl-console .cl-panel-tools button, .cl-console .cl-sky-select, .cl-console .cl-xo-help-btn { min-height: 2.25rem; }
   .cl-console .cl-xo-help-btn { min-inline-size: 2.25rem; }
   .cl-console .cl-cadence-item { flex: 1 1 42%; }
