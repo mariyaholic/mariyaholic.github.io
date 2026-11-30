@@ -1,6 +1,11 @@
 {
   "schema": "cygnus.live_audio/1",
-  "default_track": "nocturnus-cygni",
+  "default_track": "sirius-light-of-heaven",
+  "opening_sequence": [
+    "sirius-light-of-heaven",
+    "neon-endless-dreamer",
+    "nocturnus-cygni"
+  ],
   "groups": [
     {
       "group_id": "celestial_lore",

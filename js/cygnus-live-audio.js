@@ -145,17 +145,19 @@ export function trackCohesionScore(fromTrack, toTrack) {
   return Number((0.45 * harmonic + 0.30 * tempo + 0.17 * energyScore + 0.08 * groupScore).toFixed(4));
 }
 
-export function createCohesiveRadio(tracks = [], { random = Math.random } = {}) {
+export function createCohesiveRadio(tracks = [], { random = Math.random, openingSequence = [] } = {}) {
   let list = Array.isArray(tracks) ? [...tracks] : [];
   let byId = new Map(list.map(track => [track.id, track]));
+  let opening = Array.isArray(openingSequence) ? [...openingSequence] : [];
   const usedEdges = new Set();
   const cycleVisited = new Set();
   let loopsCompleted = 0;
   let lastCohesion = null;
 
-  function setTracks(nextTracks) {
+  function setTracks(nextTracks, nextOpening = opening) {
     list = Array.isArray(nextTracks) ? [...nextTracks] : [];
     byId = new Map(list.map(track => [track.id, track]));
+    opening = Array.isArray(nextOpening) ? nextOpening.filter(id => byId.has(id)) : [];
     const valid = new Set(byId.keys());
     for (const id of [...cycleVisited]) {
       if (!valid.has(id)) cycleVisited.delete(id);
@@ -178,6 +180,20 @@ export function createCohesiveRadio(tracks = [], { random = Math.random } = {}) 
     if (visited.size >= list.length) {
       visited.clear();
       visited.add(current.id);
+    }
+    const seqIdx = opening.indexOf(current.id);
+    const seqNextId = seqIdx >= 0 && seqIdx + 1 < opening.length ? opening[seqIdx + 1] : null;
+    if (seqNextId && byId.has(seqNextId) && !visited.has(seqNextId) && !usedEdges.has(`${current.id}->${seqNextId}`)) {
+      const seqTrack = byId.get(seqNextId);
+      const seqCohesion = trackCohesionScore(current, seqTrack);
+      if (commit) {
+        cycleVisited.clear();
+        for (const id of visited) cycleVisited.add(id);
+        cycleVisited.add(seqTrack.id);
+        usedEdges.add(`${current.id}->${seqTrack.id}`);
+        lastCohesion = seqCohesion;
+      }
+      return { track: seqTrack, cohesion: seqCohesion };
     }
     const others = list.filter(track => track.id !== current.id);
     const unvisited = others.filter(track => !visited.has(track.id));
@@ -300,7 +316,10 @@ function parseCatalog(data, manifestUrl, originBase) {
     }
   }
   const defaultTrack = tracks.get(data.default_track);
-  return defaultTrack ? { groups: [...groups.values()], tracks, defaultTrack } : null;
+  const openingSequence = Array.isArray(data.opening_sequence)
+    ? data.opening_sequence.filter(id => typeof id === 'string' && tracks.has(id))
+    : [];
+  return defaultTrack ? { groups: [...groups.values()], tracks, defaultTrack, openingSequence } : null;
 }
 
 export function computeFilterCutoff({ targetsPerSec = 0, activeWorkers = 0, live = false, playing = false, health = 'CONNECTING' } = {}) {
@@ -703,7 +722,7 @@ export function createObservatoryAudio({
       }
       if (parsed) {
         catalog = parsed;
-        radio.setTracks([...parsed.tracks.values()]);
+        radio.setTracks([...parsed.tracks.values()], parsed.openingSequence);
         const saved = readStorage(storage, TRACK_KEY);
         const migrated = LEGACY_TRACK_ALIASES.get(saved) || saved;
         activeTrack = catalog.tracks.get(migrated) || parsed.defaultTrack;
