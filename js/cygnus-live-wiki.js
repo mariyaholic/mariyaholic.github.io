@@ -222,8 +222,9 @@ export function createObservatoryWiki(container, {
     try {
       const base = doc.location?.href ?? 'https://cygnus.invalid/';
       const url = new URL(value, base);
-      if (url.origin === new URL(base).origin && /^https?:$/.test(url.protocol) && !url.pathname.startsWith('//')) {
-        return `${url.pathname}${url.search}${url.hash}`;
+      if (/^https?:$/.test(url.protocol) && !url.pathname.startsWith('//')) {
+        if (url.origin === new URL(base).origin) return `${url.pathname}${url.search}${url.hash}`;
+        if (url.origin === 'https://cygnus-sky.pages.dev') return url.href;
       }
     } catch {
       // Invalid route options fall back to the site path.
@@ -261,8 +262,13 @@ export function createObservatoryWiki(container, {
       const section = add(panel, 'article', 'cl-wiki-entry');
       const heading = add(section, activeTab === 'all' ? 'h4' : 'h3');
       if (item.id === 'methods' || item.id === 'dossiers') {
-        const path = item.id === 'methods' ? linkHref(methodsUrl, '/methods/') : linkHref(candidatesUrl, '/candidates/');
-        add(heading, 'a', '', item.title).setAttribute('href', path);
+        const path = item.id === 'methods' ? linkHref(methodsUrl, 'https://cygnus-sky.pages.dev/methods/') : linkHref(candidatesUrl, 'https://cygnus-sky.pages.dev/candidates/');
+        const anchor = add(heading, 'a', '', item.title);
+        anchor.setAttribute('href', path);
+        if (path.startsWith('https://')) {
+          anchor.setAttribute('target', '_blank');
+          anchor.setAttribute('rel', 'noopener noreferrer');
+        }
       } else heading.textContent = item.title;
       add(section, 'p', '', item.description);
     }
