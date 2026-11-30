@@ -1,3 +1,7 @@
+import {
+  batchLaneKind, deduplicateTargets, targetIdentity, TRIAGE_STAGE_COLUMN, TRIAGE_STAGE_LABEL,
+} from './cygnus-live-engine.js';
+
 const TAU = 2 * Math.PI;
 const DEG = Math.PI / 180;
 const FALLBACK_TARGETS_PER_SEC = 0.025;
@@ -659,6 +663,10 @@ export function createAstrolabeFSM() {
         ctx.fillStyle = color;
         ctx.globalAlpha = depthAlpha;
         circle(ctx, point.x, point.y, dotRadius, true);
+        if (batchLaneKind(point.target.batch) === 't2_triage') {
+          ctx.strokeStyle = colors.cyan;
+          circle(ctx, point.x, point.y, dotRadius + 2);
+        }
         if (excitation > 0.06) {
           ctx.globalAlpha = excitation * depthAlpha;
           ctx.strokeStyle = color;
@@ -1791,7 +1799,13 @@ function pipelineMetrics({ tierTotals, batches, processed, goal } = {}) {
 }
 
 function busStage(worker) {
-  return STAGES.indexOf(worker.stage);
+  return Object.hasOwn(TRIAGE_STAGE_COLUMN, worker.stage)
+    ? TRIAGE_STAGE_COLUMN[worker.stage] : STAGES.indexOf(worker.stage);
+}
+
+function triageWorker(worker) {
+  return (worker.stage !== 'deliver' && Object.hasOwn(TRIAGE_STAGE_COLUMN, worker.stage)) ||
+    worker.lane_kind === 't2_triage' || batchLaneKind(worker.cycle ?? worker.batch) === 't2_triage';
 }
 
 function drawDotGrid(ctx, width, height, color) {
@@ -1924,11 +1938,14 @@ function laneBox(ctx, colors, rect, selected) {
   }
 }
 
-function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, stageProgress) {
+function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, stageProgress, drawBadge) {
   const { rect, registers } = layout;
   const selected = selectedLane != null && selectedLane === worker.lane;
   const emphasis = selectedLane == null || selected ? 1 : 0.56;
   const lastStage = busStage(worker);
+  const triage = triageWorker(worker);
+  const traceColor = triage ? colors.cyan : colors.mint;
+  const markerColor = triage ? colors.t3 : colors.amber;
   const regTop = registers[0]?.y ?? (rect.y + rect.height * 0.5);
   const conduitY = regTop - rect.y > 11 ? regTop - 5 : rect.y + rect.height * 0.49;
 
@@ -1939,15 +1956,15 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
     const active = stage <= lastStage;
     const current = stage === lastStage;
     ctx.globalAlpha = emphasis * (active ? 0.34 : 0.45);
-    ctx.fillStyle = active ? colors.mint : colors.grid;
+    ctx.fillStyle = active ? traceColor : colors.grid;
     ctx.fillRect?.(x, y, width, height);
     if (!active) continue;
     ctx.globalAlpha = emphasis * 0.88;
-    ctx.fillStyle = colors.mint;
+    ctx.fillStyle = traceColor;
     ctx.fillRect?.(x, y, width * (stage < lastStage ? 1 : stageProgress), height);
     if (current) {
       ctx.globalAlpha = emphasis * 0.92;
-      ctx.fillStyle = colors.amber;
+      ctx.fillStyle = markerColor;
       ctx.fillRect?.(x, y + height + 1, width, 1.5);
     }
   }
@@ -1957,7 +1974,7 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
     const end = registers[lastStage].x + registers[lastStage].width;
     ctx.globalAlpha = emphasis * (selected ? 0.92 : 0.52);
     ctx.lineWidth = selected ? 2 : 1;
-    ctx.strokeStyle = colors.mint;
+    ctx.strokeStyle = traceColor;
     line(ctx, start, conduitY, end, conduitY);
     ctx.lineWidth = 1;
     const packets = lastStage >= 2 ? 3 : 1;
@@ -1968,7 +1985,7 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
       const glyph = span > 80 ? (i === 0 ? '──◈──▶' : '▪▫▪') : '◈';
       const margin = glyph === '◈' ? 4 : 18;
       const x = mix(start + margin, Math.max(start + margin, end - margin), travel);
-      label(ctx, colors, glyph, x, conduitY, 9, i === 0 ? colors.ink : colors.mint, 'center');
+      label(ctx, colors, glyph, x, conduitY, 9, i === 0 ? colors.ink : traceColor, 'center');
     }
   }
 
@@ -1979,9 +1996,13 @@ function paintBusLane(ctx, colors, layout, worker, selectedLane, burst, phase, s
       const beat = (elapsed - delay) / 0.28;
       if (beat < 0 || beat > 1) continue;
       ctx.globalAlpha = emphasis * (1 - beat) ** 2;
-      ctx.fillStyle = beat < 0.35 ? colors.amber : colors.mint;
+      ctx.fillStyle = beat < 0.35 ? markerColor : traceColor;
       ctx.fillRect?.(register.x, register.y - 2, register.width, register.height + 4);
     }
+  }
+  if (drawBadge && triage && rect.height >= 32 && Object.hasOwn(TRIAGE_STAGE_LABEL, worker.stage)) {
+    ctx.globalAlpha = emphasis;
+    label(ctx, colors, TRIAGE_STAGE_LABEL[worker.stage], rect.x + 8, rect.y + 13, 9, markerColor);
   }
   ctx.globalAlpha = 1;
 }
@@ -2081,7 +2102,7 @@ export function createBusFSM() {
         const sameStage = lane && lane.stage === worker.stage && lane.target === worker.target;
         const elapsed = sameStage ? lane.stageElapsed : 0;
         const progress = clamp(elapsed / estimatedStageSeconds, 0.08, 0.98);
-        paintBusLane(ctx, colors, layout, worker, focus, burst, phase, progress);
+        paintBusLane(ctx, colors, layout, worker, focus, burst, phase, progress, !lanesRects);
       }
       ctx.restore?.();
     },
@@ -2089,6 +2110,7 @@ export function createBusFSM() {
 }
 
 const PUNCH_WAVE_DURATION = 1.35;
+const punchKey = target => Number.isSafeInteger(target.tic) && target.tic > 0 ? targetIdentity(target) : target.slug;
 
 export function createPunchCardFSM() {
   let batchCycle = null;
@@ -2099,8 +2121,16 @@ export function createPunchCardFSM() {
   let time = 0;
   let staticMode = false;
   const locks = new Map();
+  let roster = new Map();
+  let aliases = new Map();
+
+  function resolveKey(cell) {
+    if (cell == null) return null;
+    return typeof cell === 'object' ? punchKey(cell) : aliases.get(cell) ?? cell;
+  }
 
   function setCell(key, pinned) {
+    key = resolveKey(key);
     if (pinned) pinnedCell = key ?? null;
     else hoverCell = key ?? null;
     if (key != null && !locks.has(key)) locks.set(key, spring());
@@ -2111,6 +2141,20 @@ export function createPunchCardFSM() {
       let state = isReplay ? 'REPLAY_SWEEP' : arrival != null ? 'BATCH_ARRIVAL_WAVE' : 'IDLE_BREATHE';
       if (hoverCell != null || pinnedCell != null) state = 'CELL_LOCK';
       return { state, batchCycle, isReplay, hoverCell, pinnedCell };
+    },
+    setTargets(targets) {
+      const rows = Array.isArray(targets) ? targets.filter(target => target && punchKey(target) != null) : [];
+      roster = new Map(deduplicateTargets(rows).map(target => [punchKey(target), target]));
+      aliases = new Map(rows.map(target => [`${target.batch}/${target.slug}`, punchKey(target)]));
+      for (const [key, id] of aliases) {
+        if (key === hoverCell) hoverCell = id;
+        if (key === pinnedCell) pinnedCell = id;
+        if (locks.has(key)) {
+          if (!locks.has(id)) locks.set(id, locks.get(key));
+          locks.delete(key);
+        }
+      }
+      return [...roster.values()];
     },
     onBatchChange(cycle, replay, arrived = cycle !== batchCycle) {
       cycle ??= null;
@@ -2145,9 +2189,17 @@ export function createPunchCardFSM() {
       const delay = -0.98 * Math.expm1(-diagonal);
       const front = arrival == null ? 0 : Math.max(0, 1 - Math.abs(arrival - delay) / 0.22);
       const wave = smooth(front) * (0.6 + 0.4 * Number(Boolean(isActiveBatch)));
-      const lock = locks.get(key)?.value ?? 0;
-      if (staticMode) return { glow: unit(Math.max(lock, isActiveBatch ? 0.26 : 0.08)), wave: 0, pulse: 0 };
-      return { glow: unit(Math.max(lock, ambient + wave * 0.46 + pulse * 0.28)), wave: unit(wave), pulse: unit(pulse) };
+      const id = resolveKey(key);
+      const lock = locks.get(id)?.value ?? 0;
+      const effect = staticMode ? { glow: unit(Math.max(lock, isActiveBatch ? 0.26 : 0.08)), wave: 0, pulse: 0 } :
+        { glow: unit(Math.max(lock, ambient + wave * 0.46 + pulse * 0.28)), wave: unit(wave), pulse: unit(pulse) };
+      const target = roster.get(id) ?? (key && typeof key === 'object' ? key : null);
+      if (!target) return effect;
+      const prior_tier = target.prior_tier ?? null;
+      return {
+        ...effect, lane_kind: batchLaneKind(target.batch), prior_tier,
+        upgraded: Boolean(prior_tier && prior_tier !== target.tier),
+      };
     },
   };
 }

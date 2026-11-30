@@ -87,6 +87,7 @@ const PRONUNCIATIONS = {
   ppm: 'parts per million',
 };
 const activeHelp = new WeakMap();
+export const isXoHelpOpen = document => activeHelp.has(document);
 let nextId = 0;
 
 function spokenText(text) {
@@ -359,7 +360,7 @@ export function createXoWelcome(container, { storage, onClose, avatarUrl, voice 
   dismiss.addEventListener('click', close, listenerOptions);
   begin.addEventListener('click', close, listenerOptions);
   document.addEventListener('keydown', event => {
-    if (!isOpen() || activeHelp.has(document) || !escapePressed(event)) return;
+    if (!isOpen() || isXoHelpOpen(document) || !escapePressed(event)) return;
     event.preventDefault();
     event.stopPropagation();
     close();

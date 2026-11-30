@@ -1,4 +1,7 @@
-import {createLiveEngine, parseDeepLink, formatDeepLink} from './cygnus-live-engine.js';
+import {
+  createLiveEngine, parseDeepLink, formatDeepLink, batchLaneKind, targetIdentity,
+  TRIAGE_STAGE_COLUMN, TRIAGE_STAGE_LABEL,
+} from './cygnus-live-engine.js';
 import {
   createAnimLoop,
   createAstrolabeFSM,
@@ -9,7 +12,9 @@ import {
   createTelemetryFSM,
 } from './cygnus-live-anim.js';
 import {createObservatoryAudio, EQ_PRESETS} from './cygnus-live-audio.js';
-import {createXoVoice, createXoWelcome, attachXoHelp} from './cygnus-live-xo.js';
+import {createXoVoice, createXoWelcome, attachXoHelp, isXoHelpOpen} from './cygnus-live-xo.js';
+import {createObservatoryWiki} from './cygnus-live-wiki.js';
+import {createAnalyticsModal} from './cygnus-live-analytics.js';
 
 const SKY_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
 const OUTCOMES = {
@@ -27,6 +32,16 @@ const STAGES = [
   ['t2_vet', 'T2 VET', 'Check centroid shifts, odd and even transit depths, and catalog matches'],
   ['deliver', 'DELIVER', 'Verify the SHA-256 manifest and upload the capsule to Drive'],
 ];
+const TRIAGE_STAGES = Object.keys(TRIAGE_STAGE_COLUMN);
+const TRIAGE_STAGE_DETAIL = {
+  triage_gate: 'Compare ExoFOP records and published ephemerides with the event',
+  held_out: 'Test independent held-out SPOC light curves',
+  prf_fit: 'Fit the calibrated TESS pixel response function',
+  dispose: 'Record the promotion, closure, or hold',
+  deliver: STAGES.at(-1)[2],
+};
+const BUS_HEADINGS = ['FETCH / GATE', 'SCR / HELD', 'NULL / PRF', 'VET / DISP', 'DELIVER'];
+const LANE_BADGES = {t1_recovery: 'R1', t2_triage: 'T2→T3'};
 const STAGE_IDLE_DETAIL = {
   fetch: 'Fetching archive light curves',
   screen: 'Preparing transit search',
@@ -40,9 +55,18 @@ const TOKENS = ['bg', 'deck', 'well', 'grid', 'rule', 'amber', 'mint', 'cyan', '
 const CYCLE_ORDER = new Intl.Collator('en', {numeric: true});
 const COUNT_FORMAT = new Intl.NumberFormat('en');
 
-function formatBatchHeader(cycle, index) {
+function formatBatchHeader(cycle, index = 0) {
+  const lane = batchLaneKind(cycle);
   const suffix = /-b(\d+)$/.exec(cycle || '');
   const num = suffix ? Number(suffix[1]) : index + 1;
+  if (lane === 't1_recovery') {
+    return {text: `R${num}`, shard: 'recovery', aria: `T1 recovery batch ${num} · ${cycle}`};
+  }
+  if (lane === 't2_triage') {
+    return {
+      text: `TR${String(num).padStart(2, '0')}`, shard: 'triage', aria: `T2→T3 triage batch ${num} · ${cycle}`,
+    };
+  }
   if (num >= 100) {
     const colabNum = num - 100;
     return {
@@ -146,7 +170,8 @@ function batchId(batch) { return batch?.cycle ?? batch; }
 function targetName(target) { return target.name || target.slug; }
 function cellKey(target) {
   if (!target) return null;
-  const kind = target.summary ? 'summary/' : target.workerOnly ? 'worker/' : '';
+  const kind = target.summary ? 'summary/' : target.workerOnly ? 'worker/' :
+    target.tier === 'incomplete' ? 'incomplete/' : '';
   return `${kind}${target.batch}/${target.slug}`;
 }
 function batchTag(model, batch) {
@@ -167,6 +192,16 @@ function targetLabel(target, includeDisposition = true) {
   const tier = target.tier || (includeDisposition ? 'Tier unavailable' : '—');
   const label = `${targetName(target)} · ${id} · ${tier}`;
   return includeDisposition ? `${label} · ${target.disposition || 'Disposition unavailable'}` : label;
+}
+
+function targetTransitions(target) {
+  if (target.transitions?.length) return target.transitions;
+  return target.tier !== 'incomplete' && target.prior_tier && target.prior_tier !== target.tier
+    ? [{from_tier: target.prior_tier, to_tier: target.tier, disposition: target.disposition}] : [];
+}
+
+function transitionLabel({from_tier, to_tier, disposition}) {
+  return `${from_tier} → ${to_tier}${disposition ? ` · ${disposition}` : ''}`;
 }
 
 function outcomeLabel(key) {
@@ -292,7 +327,25 @@ function createPunchCard(view, fullUrl) {
     legend.append(entry);
   }
   legend.append(node('span', {class: 'cl-summary-key'}, 'Dashed cells show counts'));
-  if (head) head.append(legend);
+  const modes = [];
+  if (head) {
+    const tools = node('div', {class: 'cl-panel-tools'});
+    const toggle = node('div', {
+      class: 'cl-mode-switch cl-punch-mode', role: 'group', 'aria-label': 'Punch card target history',
+    });
+    for (const [mode, label, title] of [
+      ['deduped', 'UNIQUE', 'Show each TIC once in its authoritative batch'],
+      ['all', 'ALL', 'Show historical entries by batch'],
+    ]) {
+      const control = button(label, () => view.setCardMode(mode), {
+        title, 'aria-pressed': String(mode === view.cardMode),
+      });
+      modes.push([mode, control]);
+      toggle.append(control);
+    }
+    tools.append(legend, toggle);
+    head.append(tools);
+  }
   scroll.append(grid);
   well.append(layer, scroll);
   el.append(well, preview);
@@ -402,7 +455,12 @@ function createPunchCard(view, fullUrl) {
     cell.setAttribute('class', target.summary ? 'cl-punch-summary cl-glyph' : 'cl-punch-cell cl-glyph');
     cell.textContent = OUTCOMES[key][0];
     cell.dataset.outcome = key;
-    const label = target.summary ? `${targetLabel(target)} · Batch count only` : targetLabel(target);
+    const transitions = targetTransitions(target);
+    const lane = batchLaneKind(target.batch);
+    cell.dataset.lane = lane;
+    cell.dataset.upgraded = String(transitions.some(step => step.from_tier !== step.to_tier));
+    const trail = transitions.map(transitionLabel).join(' / ');
+    const label = [targetLabel(target), target.summary ? 'Batch count only' : trail].filter(Boolean).join(' · ');
     cell.setAttribute('aria-label', label);
     cell.title = label;
     if (compact && fullUrl) {
@@ -438,6 +496,8 @@ function createPunchCard(view, fullUrl) {
       keyed(grid, targets, cellKey, makeCell, updateCell);
       columns = [Array.from(grid.children)];
     } else {
+      for (const [mode, control] of modes) control.setAttribute('aria-pressed', String(mode === view.cardMode));
+      const allTiers = view.allTiersVisible();
       keyed(grid, model.columns, col => col.cycle, () => {
         const col = node('div', {class: 'cl-punch-column'});
         const header = button('', () => {
@@ -450,12 +510,13 @@ function createPunchCard(view, fullUrl) {
         const [header, cells] = col.children;
         const fmt = formatBatchHeader(entry.cycle, index);
         header.textContent = fmt.text;
-        header.title = entry.cycle;
+        header.title = fmt.shard === 'triage' ? fmt.aria : entry.cycle;
         header.dataset.shard = fmt.shard;
         header.setAttribute('aria-label', fmt.aria);
         header.setAttribute('aria-pressed', String(entry.cycle === selectedBatch));
         header.dataset.current = String(entry.cycle === activeCycle);
-        keyed(cells, entry.targets, cellKey, makeCell, (cell, target) => {
+        const targets = allTiers ? entry.targets : entry.targets.filter(view.isCardTierVisible);
+        keyed(cells, targets, cellKey, makeCell, (cell, target) => {
           updateCell(cell, target);
           if (cell.getAttribute('aria-pressed') === 'true') pinnedCell = cell;
         });
@@ -576,17 +637,29 @@ function createPunchCard(view, fullUrl) {
 
   function resetReveal() { revealed = null; }
 
-  return {el, head, surface: well, fsm, update, updatePreview, invalidate, resetReveal, paint};
+  function focusBatch(cycle) {
+    const header = Array.from(grid.children).find(column => column.dataset.key === cycle)?.firstElementChild;
+    if (!header) return;
+    header.focus({preventScroll: true});
+    reveal(header);
+  }
+
+  return {el, head, surface: well, fsm, update, updatePreview, invalidate, resetReveal, focusBatch, paint};
 }
 
-function workerDetail(worker) {
+function workerDetail(worker, stage = worker.stage) {
   if (worker?.stage === 'idle') return STAGE_IDLE_DETAIL.idle;
   const hasCoords = Number.isFinite(worker?.ra_deg) && Number.isFinite(worker?.dec_deg);
   const coordText = hasCoords
     ? `${worker.ra_deg.toFixed(1)}°, ${worker.dec_deg >= 0 ? '+' : ''}${worker.dec_deg.toFixed(1)}°`
     : '';
   if (worker?.target) return coordText ? `${worker.target} · ${coordText}` : worker.target;
-  return STAGE_IDLE_DETAIL[worker?.stage] || 'Active worker lane';
+  return TRIAGE_STAGE_DETAIL[stage] || STAGE_IDLE_DETAIL[stage] || 'Active worker lane';
+}
+
+function stageColumn(stage) {
+  return Object.hasOwn(TRIAGE_STAGE_COLUMN, stage)
+    ? TRIAGE_STAGE_COLUMN[stage] : STAGES.findIndex(([id]) => id === stage);
 }
 
 function createBus(view) {
@@ -606,7 +679,11 @@ function createBus(view) {
   const empty = node('p', {class: 'cl-caption'}, 'NO ACTIVE WORKERS');
   grid.append(
     node('span', {title: 'Active worker lane and current target'}, 'LANE / TARGET'),
-    ...STAGES.map(([, name, desc]) => node('span', {title: desc}, name)),
+    ...STAGES.map(([, name, desc], i) => {
+      const triage = TRIAGE_STAGES[i];
+      const title = triage === 'deliver' ? desc : `${name} · ${desc} / ${TRIAGE_STAGE_LABEL[triage]} · ${TRIAGE_STAGE_DETAIL[triage]}`;
+      return node('span', {title}, BUS_HEADINGS[i]);
+    }),
   );
   well.append(layer, grid, lanes);
   el.append(subtitle, well, empty);
@@ -632,17 +709,29 @@ function createBus(view) {
       })));
       return row;
     }, (row, worker) => {
-      const stage = STAGES.findIndex(([id]) => id === worker.stage);
-      const label = stage < 0 ? (worker.stage === 'idle' ? 'IDLE' : 'Stage unavailable') : STAGES[stage][1];
-      const stageDesc = stage >= 0 ? STAGES[stage][2] : '';
-      const detail = workerDetail(worker);
-      row.setAttribute('aria-label', `Lane ${worker.lane} · ${label} · ${detail}`);
-      row.title = stageDesc ? `${detail} · ${stageDesc}` : detail;
+      const stage = stageColumn(worker.stage);
+      const laneKind = worker.lane_kind;
+      const triage = laneKind === 't2_triage';
+      const badge = LANE_BADGES[laneKind];
+      const triageStage = TRIAGE_STAGES[stage] ?? worker.stage;
+      const label = triage ? TRIAGE_STAGE_LABEL[triageStage] :
+        STAGES[stage]?.[1] ?? TRIAGE_STAGE_LABEL[worker.stage];
+      const stageDesc = triage ? TRIAGE_STAGE_DETAIL[triageStage] : STAGES[stage]?.[2];
+      const detail = workerDetail(worker, triage ? triageStage : worker.stage);
+      row.dataset.laneKind = laneKind;
+      row.setAttribute('aria-label', [`Lane ${worker.lane}`, badge, label, detail].filter(Boolean).join(' · '));
+      row.title = [badge, label, detail, stageDesc === detail ? null : stageDesc].filter(Boolean).join(' · ');
       row.setAttribute('aria-pressed', String(selectedLane === worker.lane));
       const [title, ...registers] = row.children;
-      title.firstElementChild.textContent = `L${String(worker.lane).padStart(2, '0')} · ${label}`;
+      const laneTitle = `L${String(worker.lane).padStart(2, '0')} · ${label}`;
+      if (badge) title.firstElementChild.replaceChildren(
+        node('span', {class: 'cl-lane-stage'}, laneTitle), node('b', {class: 'cl-lane-badge'}, badge));
+      else title.firstElementChild.textContent = laneTitle;
       title.lastElementChild.textContent = detail;
       for (const [i, register] of registers.entries()) {
+        const stageId = TRIAGE_STAGES[i];
+        register.title = triage ? `${TRIAGE_STAGE_LABEL[stageId]} · ${TRIAGE_STAGE_DETAIL[stageId]}` :
+          `${STAGES[i][1]} · ${STAGES[i][2]}`;
         register.dataset.lit = String(i <= stage);
         register.dataset.current = String(i === stage);
       }
@@ -790,7 +879,7 @@ function createAstrolabe(view) {
 
   function update(model) {
     for (const [tier, control] of tierButtons) {
-      const enabled = tier === 'ALL' ? view.tierFilter.size === SKY_TIERS.length : view.tierFilter.has(tier);
+      const enabled = tier === 'ALL' ? view.allTiersVisible() : view.tierFilter.has(tier);
       control.setAttribute('aria-pressed', String(enabled));
     }
     targets = model.visible.filter(target => view.isTierVisible(target) &&
@@ -803,7 +892,7 @@ function createAstrolabe(view) {
     });
     let hint = 'TARGET // —';
     if (!targets.length) {
-      if (view.tierFilter.size < SKY_TIERS.length) hint = 'No plotted targets';
+      if (!view.allTiersVisible()) hint = 'No plotted targets';
       else if (model.worker) hint = 'No recorded targets for this lane';
     }
     emptyOption.textContent = hint;
@@ -811,7 +900,8 @@ function createAstrolabe(view) {
 
   function updatePreview(target, hovered) {
     const pinned = view.pinned;
-    const locked = pinned && !pinned.summary && view.isTierVisible(pinned) ? pinned : null;
+    const recorded = pinned && !pinned.summary ? view.model.authoritative.get(targetIdentity(pinned)) ?? pinned : null;
+    const locked = recorded && view.isTierVisible(recorded) ? recorded : null;
     plotted = locked && !targets.some(row => cellKey(row) === cellKey(locked)) ? [...targets, locked] : targets;
     picker.disabled = !targets.length;
     const currentKey = cellKey(locked);
@@ -857,6 +947,7 @@ function createInspector(view) {
   const plate = canvas();
   const title = node('h3');
   const batch = node('p', {class: 'cl-target-batch', hidden: ''});
+  const trail = node('p', {class: 'cl-target-transitions', hidden: ''});
   const source = node('p', {class: 'cl-target-source', hidden: ''});
   const summaryNote = node('p', {class: 'cl-summary-note', hidden: ''});
   const caption = node('p', {class: 'cl-caption'});
@@ -883,7 +974,7 @@ function createInspector(view) {
   head.append(tools);
   well.append(plate, summaryNote);
   const readout = node('div', {class: 'cl-inspector-readout'});
-  readout.append(source, title, batch, measurements, caption, starModel);
+  readout.append(source, title, batch, measurements, caption, starModel, trail);
   el.append(well, readout);
   bindCanvasPointer(plate, well, fsm, view);
   el.addEventListener('keydown', event => {
@@ -902,6 +993,9 @@ function createInspector(view) {
     title.textContent = target ? targetName(target) : '';
     title.hidden = !target;
     batch.hidden = source.hidden = !target;
+    const transitions = target ? targetTransitions(target) : [];
+    trail.hidden = !transitions.length;
+    trail.textContent = transitions.map(transitionLabel).join(' / ');
     measurements.hidden = !target || Boolean(target.summary);
     summaryNote.hidden = !target?.summary;
     plate.hidden = Boolean(target?.summary);
@@ -937,7 +1031,7 @@ function createInspector(view) {
     values[1].textContent = Number.isFinite(target.event_bjd) ?
       `${target.event_bjd.toFixed(4)} ${target.time_scale || 'BJD_TDB'}` : 'Unavailable';
     values[2].textContent = coordinates(target);
-    values[3].textContent = target.tier || 'Unavailable';
+    values[3].textContent = target.prior_tier || transitions[0]?.from_tier || target.tier || 'Unavailable';
     values[4].textContent = target.disposition || 'Unavailable';
     const archiveUrl = safeUrl(target.source_url);
     if (archiveUrl) {
@@ -1035,6 +1129,13 @@ function createToolbar(view) {
   const kofiLabel = node('span', {class: 'cl-kofi-label'}, 'KO-FI · SUPPORT');
   kofiLink.append(kofiIcon, kofiLabel);
   const xo = button('XO', () => view.openXo(), {class: 'cl-xo-toggle', 'aria-label': 'Open Ava Crescentia’s welcome card'});
+  const wiki = button('WIKI', event => {
+    event.currentTarget.focus();
+    view.openWiki();
+  }, {
+    class: 'cl-wiki-toggle', 'aria-label': 'Open Observatory Wiki & Field Guide',
+    'aria-haspopup': 'dialog', 'aria-keyshortcuts': 'W', title: 'Open Observatory Wiki (W)',
+  });
   let scrubbing = false;
   let pointer = false;
   let clockSecond = -1;
@@ -1045,7 +1146,7 @@ function createToolbar(view) {
   scrub.append(track, frame);
   integrity.append(healthBadge, security);
   health.append(clock, waveform, integrity, kofiLink);
-  controls.append(rocker, cupolaBtn, play, speed, run, xo);
+  controls.append(rocker, cupolaBtn, play, speed, run, xo, wiki);
   el.append(controls, scrub, health);
 
   select.addEventListener('change', () => view.navigate(() => {
@@ -1400,9 +1501,11 @@ function historyValues(series, metric) {
   let start = 0;
   let end = 0;
   let findings = 0;
+  const findingDelta = row => row.newFindings ??
+    (batchLaneKind(row.cycle) === 'sweep' ? row.findings : 0);
   return series.map(row => {
-    while (end < series.length && series[end].finishedMs <= row.finishedMs) findings += series[end++].findings;
-    while (series[start].finishedMs < row.finishedMs - windowMs) findings -= series[start++].findings;
+    while (end < series.length && series[end].finishedMs <= row.finishedMs) findings += findingDelta(series[end++]);
+    while (series[start].finishedMs < row.finishedMs - windowMs) findings -= findingDelta(series[start++]);
     return findings;
   });
 }
@@ -1462,6 +1565,13 @@ function historyPlot(guides = false) {
   };
 }
 
+function analyticsButton(view) {
+  return button('EXPAND ANALYTICS ⤢', event => {
+    event.currentTarget.focus();
+    view.openAnalytics();
+  }, {class: 'cl-analytics-open', 'aria-haspopup': 'dialog'});
+}
+
 function createHistory(view) {
   const strip = historyPlot();
   const bar = button('', () => open('PROCESSED', bar), {
@@ -1472,7 +1582,9 @@ function createHistory(view) {
   const zoom = node('section', {class: 'cl-history-zoom', 'aria-label': 'Batch history', hidden: ''});
   const close = button('×', dismiss, {'aria-label': 'Close batch history'});
   const heading = node('div', {class: 'cl-history-heading'});
-  heading.append(node('h3', {}, 'Batch history'), close);
+  const headingTools = node('div', {class: 'cl-panel-tools'});
+  headingTools.append(analyticsButton(view));
+  heading.append(node('h3', {}, 'Batch history'), headingTools, close);
   const metrics = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History metric'});
   const ranges = node('div', {class: 'cl-history-controls', role: 'group', 'aria-label': 'History range'});
   const description = node('p', {class: 'cl-caption'});
@@ -1675,7 +1787,7 @@ function createHistory(view) {
       const {key, row, tag, x, y} = entry;
       control.style.left = `${x}%`;
       control.style.top = `${y}%`;
-      control.dataset.shard = tag.shard;
+      control.dataset.shard = row.shard ?? tag.shard;
       control.dataset.milestone = String(milestoneKeys.has(key));
       control.dataset.peak = String(key === peak?.key);
       const labels = pointLabels(entry);
@@ -1733,7 +1845,7 @@ function createCounters(view) {
   const signatureCounts = createTelemetryFSM();
   const el = node('section', {class: 'cl-totals', 'aria-label': 'Sweep telemetry'});
   const head = node('div', {class: 'cl-panel-head'});
-  head.append(node('h2', {}, 'Sweep Telemetry'));
+  head.append(node('h2', {}, 'Sweep Telemetry'), analyticsButton(view));
   const stats = node('dl', {class: 'cl-stat-grid'});
   const history = createHistory(view);
   const labels = ['PROCESSED / GOAL', 'BATCHES', 'T0 NULL', 'T1/T2 CANDIDATES', 'T3 HOLDS', 'VERIFIED / DROPPED'];
@@ -1868,21 +1980,79 @@ function preferredLiveTarget(targets, finished) {
   }, null);
 }
 
-function modelFor(state) {
-  const workers = list(state.workers);
+function modelFor(state, cardMode = 'deduped') {
   const targets = list(state.targets);
+  const rawTargets = list(state.rawTargets ?? state.targets);
   const batches = list(state.batches);
   const columns = new Map(batches.map(batch => [batch.cycle, {cycle: batch.cycle, counts: batch.counts, targets: []}]));
   const activeBatch = batchId(state.activeBatch);
   const live = isLive(state);
-  const pending = new Set([...targets.map(target => target.batch), ...list(state.activeCycles)]);
+  const recentEvents = list(state.recentEvents);
+  const workers = list(state.workers).map(worker => {
+    const matches = event => event.lane === worker.lane && (!worker.target || event.target === worker.target);
+    const cycle = worker.cycle ??
+      (recentEvents.findLast(event => matches(event) && event.stage === worker.stage) ??
+        recentEvents.findLast(matches))?.cycle ?? activeBatch;
+    const triageStage = worker.stage !== 'deliver' && Object.hasOwn(TRIAGE_STAGE_COLUMN, worker.stage);
+    return {...worker, cycle, lane_kind: triageStage ? 't2_triage' : batchLaneKind(cycle)};
+  });
+  const authoritative = new Map(targets.map(target => [targetIdentity(target), target]));
+  const all = cardMode === 'all';
+  const cardTargets = all ? rawTargets.map(target => {
+    const record = authoritative.get(targetIdentity(target));
+    const seen = record?.seen_batches ?? [];
+    const through = seen.indexOf(target.batch);
+    const transitions = record?.transitions?.filter(step =>
+      seen.indexOf(step.batch) <= through && (target.tier !== 'incomplete' || step.batch !== target.batch));
+    return transitions ? {...target, transitions} : target;
+  }) : targets;
+  const pending = new Set([...cardTargets.map(target => target.batch), ...list(state.activeCycles)]);
   const pendingOrder = [...pending].filter(Boolean).sort((a, b) => CYCLE_ORDER.compare(a, b) || a.localeCompare(b, 'en'));
   for (const cycle of pendingOrder) {
     if (!columns.has(cycle)) columns.set(cycle, {cycle, targets: []});
   }
-  for (const target of targets) {
+  for (const target of cardTargets) {
     if (!target.batch) continue;
     columns.get(target.batch).targets.push(target);
+  }
+  const supersededByBatch = new Map();
+  if (!all) {
+    const historicalTiers = new Map();
+    const recordTier = (id, {batch, tier}) => {
+      const key = `${batch}/${id}`;
+      const tiers = historicalTiers.get(key) ?? new Map();
+      tiers.set(tier === 'incomplete', tier);
+      historicalTiers.set(key, tiers);
+    };
+    for (const target of targets) {
+      for (const row of target.history ?? []) recordTier(targetIdentity(target), row);
+    }
+    for (const target of rawTargets) recordTier(targetIdentity(target), target);
+    // Remove superseded attempts before filling the remaining cells from batch counts.
+    for (const target of targets) {
+      const lane = batchLaneKind(target.batch);
+      const seen = target.seen_batches ?? [];
+      const transitions = targetTransitions(target);
+      const id = targetIdentity(target);
+      for (const [index, cycle] of seen.entries()) {
+        if (!columns.get(cycle)?.counts) continue;
+        const known = historicalTiers.get(`${cycle}/${id}`);
+        let tiers = known ? [...known.values()] : [];
+        if (!known && cycle !== target.batch) {
+          const into = transitions.findLast(step => step.batch === cycle);
+          const next = transitions.find(step => seen.indexOf(step.batch) > index);
+          const tier = into?.to_tier ?? next?.from_tier ?? target.prior_tier ??
+            (lane === 't2_triage' ? 'T2' : lane === 't1_recovery' ? 'T1' : null);
+          if (tier) tiers = [tier];
+        }
+        for (const tier of tiers) {
+          if (cycle === target.batch && tier === target.tier) continue;
+          if (!supersededByBatch.has(cycle)) supersededByBatch.set(cycle, new Map());
+          const byTier = supersededByBatch.get(cycle);
+          byTier.set(tier, (byTier.get(tier) ?? 0) + 1);
+        }
+      }
+    }
   }
   for (const batch of batches) {
     const col = columns.get(batch.cycle);
@@ -1902,12 +2072,16 @@ function modelFor(state) {
       if (used < (batch.counts[key] ?? 0)) namedByTier.set(key, used + 1);
     }
     const batchTotal = SUMMARY_TIERS.reduce((sum, tier) => sum + (batch.counts[tier] ?? 0), 0);
-    let remainingSlots = Math.min(MAX_SUMMARY_CELLS_PER_BATCH, batchTotal - col.targets.length);
+    const superseded = supersededByBatch.get(batch.cycle);
+    const removed = tier => Math.min(
+      superseded?.get(tier) ?? 0, Math.max(0, (batch.counts[tier] ?? 0) - (namedByTier.get(tier) ?? 0)));
+    const removedTotal = SUMMARY_TIERS.reduce((sum, tier) => sum + removed(tier), 0);
+    let remainingSlots = Math.min(MAX_SUMMARY_CELLS_PER_BATCH, batchTotal - col.targets.length - removedTotal);
     for (const tier of SUMMARY_TIERS) {
       if (remainingSlots <= 0) break;
       const total = batch.counts[tier] ?? 0;
       const already = namedByTier.get(tier) ?? 0;
-      const missing = Math.min(remainingSlots, Math.max(0, total - already));
+      const missing = Math.min(remainingSlots, Math.max(0, total - already - removed(tier)));
       remainingSlots -= missing;
       for (let i = 1; i <= missing; i += 1) {
         col.targets.push({
@@ -1926,11 +2100,12 @@ function modelFor(state) {
   }
   const worker = workers.find(entry => entry.lane === state.selectedWorkerLane);
   const ordered = [...columns.values()];
-  const selectable = targets.filter(target => !worker || workerTarget(worker, target));
-  const batchTargets = live ? [] : selectable.filter(target => target.batch === activeBatch);
-  const visible = batchTargets.length ? batchTargets : selectable;
+  const skyTargets = targets.filter(target => !worker || workerTarget(worker, target));
+  const batchTargets = live ? [] : skyTargets.filter(target => target.batch === activeBatch);
+  const visible = batchTargets.length ? batchTargets : skyTargets;
+  const selectable = all ? cardTargets.filter(target => !worker || workerTarget(worker, target)) : skyTargets;
   const batchTags = new Map(ordered.map(({cycle}, index) => [cycle, formatBatchHeader(cycle, index).text]));
-  return {workers, worker, targets, columns: ordered, visible, selectable, batchTags};
+  return {workers, worker, targets, rawTargets, cardTargets, authoritative, columns: ordered, visible, selectable, batchTags};
 }
 
 const mounted = new WeakMap();
@@ -1956,7 +2131,6 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   let pendingLinkTimer = null;
   let applyingLink = false;
   let historySettled = !historyUrl;
-  let autoPromoteLive = !pendingLink;
   let dirty = true;
   let previewDirty = true;
   let colors;
@@ -1976,16 +2150,24 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   let cupolaOpening = false;
   let cupolaToken = 0;
   let welcome = null;
+  let wiki = null;
+  let analytics = null;
+  let cardMode = 'deduped';
   const tierFilter = new Set(SKY_TIERS);
 
   const view = {
     compact, engine, events, state: engine.getState(), requestPaint, pin, unpin, clearPin, toggleCupola,
-    tierFilter, toggleTier,
+    tierFilter, toggleTier, setCardMode, openWiki, openAnalytics,
+    get cardMode() { return cardMode; },
+    allTiersVisible: () => SKY_TIERS.every(tier => tierFilter.has(tier)),
     isTierVisible(target) {
       const closed = /^(?:closed|reject(?:ed)?)(?:$|[ _-])/i.test(target.disposition ?? '');
       return tierFilter.has(closed ? 'closed' : target.tier);
     },
-    openXo() { welcome?.open(); },
+    isCardTierVisible(target) {
+      return tierFilter.has(outcome(target));
+    },
+    openXo() { if (canOpenOverlay()) welcome?.open(); },
     get audio() { return audio; },
     get model() { return model; },
     get pinned() { return pinned; },
@@ -2012,7 +2194,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       el.addEventListener('blur', () => view.preview(el, null));
     },
     navigate(action) {
-      cancelAutomaticNavigation();
+      clearPendingLink();
       action();
       if (compact) return;
       const state = view.state;
@@ -2037,7 +2219,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       pin(view.adjacentTarget(delta));
     },
   };
-  let model = modelFor(view.state);
+  let model = modelFor(view.state, cardMode);
 
   const card = createPunchCard(view, fullUrl);
   const summary = compact ? createSummary(view, fullUrl) : null;
@@ -2088,14 +2270,85 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     }
   }
 
+  function canOpenOverlay() {
+    return !compact && !events.signal.aborted && !cupolaOpening && !cupola &&
+      !welcome?.isOpen() && !wiki?.isOpen() && !analytics?.isOpen() && !isXoHelpOpen(document);
+  }
+
+  function openWiki() {
+    if (!canOpenOverlay()) return false;
+    wiki ??= createObservatoryWiki(consoleEl, {
+      methodsUrl: new URL('../methods/', document.baseURI).href,
+      candidatesUrl: new URL('../candidates/', document.baseURI).href,
+    });
+    wiki.open();
+    return true;
+  }
+
+  function analyticsSnapshot(state) {
+    // The archive timeline spans the selected run. Before its last frame, derive
+    // balances and flows from the complete batch and target history.
+    const fullArchiveTotals = !state.usingHistory || state.frameIndex === state.frameCount - 1;
+    return {
+      batches: state.batches, targets: state.targets, rawTargets: state.rawTargets,
+      tierFlows: fullArchiveTotals ? state.tierFlows : null,
+      totals: fullArchiveTotals ? state.tierTotals : null,
+      activeRun: state.activeRun, goal: state.goal,
+    };
+  }
+
+  function openAnalytics() {
+    if (!canOpenOverlay()) return;
+    analytics ??= createAnalyticsModal(consoleEl, {
+      onSelectBatch(cycle) {
+        analytics.close();
+        view.navigate(() => {
+          clearPin();
+          engine.selectBatch(cycle);
+        });
+        card.focusBatch(cycle);
+      },
+      onSelectTier(tier) {
+        if (!Object.hasOwn(OUTCOMES, tier)) return;
+        analytics.close();
+        tierFilter.clear();
+        tierFilter.add(tier);
+        refreshTierFilter();
+      },
+    });
+    analytics.open(analyticsSnapshot(view.state));
+  }
+
+  function setCardMode(mode) {
+    if (cardMode === mode) return;
+    cardMode = mode;
+    model = modelFor(view.state, cardMode);
+    view.clearPreview();
+    const previous = pinned;
+    if (pinned?.summary && !model.columns.find(col => col.cycle === pinned.batch)?.targets
+      .some(target => cellKey(target) === cellKey(pinned))) {
+      view.navigate(clearPin);
+    } else {
+      resolvePin();
+      if (cellKey(previous) !== cellKey(pinned)) view.navigate(syncRecordedPin);
+    }
+    dirty = previewDirty = true;
+    requestPaint();
+  }
+
   function toggleTier(tier) {
     if (tier === 'ALL') {
+      tierFilter.clear();
       for (const value of SKY_TIERS) tierFilter.add(value);
     } else if (SKY_TIERS.includes(tier)) {
       if (!tierFilter.delete(tier)) tierFilter.add(tier);
     } else {
       return;
     }
+    refreshTierFilter();
+  }
+
+  function refreshTierFilter() {
     if (pointerPreview && pointerPreview.owner.parentNode === sky.surface && !view.isTierVisible(pointerPreview.target)) {
       view.preview(pointerPreview.owner, null);
     }
@@ -2121,12 +2374,17 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       closeCupola();
       return;
     }
+    if (!canOpenOverlay()) return;
     cupolaOpening = true;
     const token = ++cupolaToken;
     toolbar?.updateCupola(true);
     import('./cygnus-live-cupola.js').then(mod => {
-      if (token !== cupolaToken || events.signal.aborted) return;
+      if (token !== cupolaToken) return;
       cupolaOpening = false;
+      if (!canOpenOverlay()) {
+        closeCupola();
+        return;
+      }
       cupola = mod.mountSpaceCupola(document.body, {
         catalogue: skyCatalogue,
         ...cupolaData(),
@@ -2164,8 +2422,17 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   function resolvePin() {
     pinned = pinnedRecord;
     if (!pinnedRecord || pinnedRecord.summary) return;
-    const exact = model.targets.find(target => target.slug === pinnedRecord.slug && target.batch === pinnedRecord.batch);
+    const exact = model.cardTargets.find(target => cellKey(target) === cellKey(pinnedRecord)) ??
+      model.authoritative.get(targetIdentity(pinnedRecord));
     if (exact) pinned = pinnedRecord = exact;
+  }
+
+  function findLinkedTarget(slug, batch) {
+    const matches = row => row.slug === slug && (!batch || row.batch === batch);
+    const selected = model.cardTargets.find(matches);
+    if (selected) return selected;
+    const raw = model.rawTargets.find(matches);
+    return raw && model.authoritative.get(targetIdentity(raw));
   }
 
   function syncRecordedPin() {
@@ -2211,13 +2478,8 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     pendingLinkTimer = null;
   }
 
-  function cancelAutomaticNavigation() {
-    autoPromoteLive = false;
-    clearPendingLink();
-  }
-
   function armPendingLinkTimeout() {
-    if (!historySettled && pendingLink.target && !pendingLink.run && pendingLink.mode !== 'live') return;
+    if (!historySettled && (pendingLink.target || pendingLink.batch) && !pendingLink.run && pendingLink.mode !== 'live') return;
     pendingLinkTimer ??= window.setTimeout(clearPendingLink, 15_000);
   }
 
@@ -2228,8 +2490,17 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     let requestedRun = run || (mode === 'live' ? 'v7' : activeRun);
     const wantsLive = mode === 'live';
     let wantsHistory = false;
-    if (!run && target && !wantsLive &&
-        !model.targets.some(row => row.slug === target && (!batch || row.batch === batch))) {
+    if (mode === 'replay' && !run && !batch && !target) {
+      if (!historySettled) return;
+      if (view.state.historyDefaultRun) {
+        requestedRun = view.state.historyDefaultRun;
+        wantsHistory = true;
+      }
+    }
+    const needsBatchRun = batch && batch !== batchId(view.state.activeBatch) &&
+      !list(view.state.batches).some(row => batchId(row) === batch) &&
+      !list(view.state.activeCycles).includes(batch) && !model.rawTargets.some(row => row.batch === batch);
+    if (!run && !wantsLive && (target ? !findLinkedTarget(target, batch) : needsBatchRun)) {
       if (historySettled) {
         const historicalRun = engine.findHistoryRun(target, batch);
         if (historicalRun) {
@@ -2237,7 +2508,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
           wantsHistory = true;
         }
       }
-      if (!wantsHistory) {
+      if (!wantsHistory && (target || !requestedRun || view.state.usingHistory)) {
         armPendingLinkTimeout();
         return;
       }
@@ -2248,7 +2519,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
         armPendingLinkTimeout();
         return;
       }
-    } else if (requestedRun ? !entry : !historySettled) {
+    } else if (!entry) {
       armPendingLinkTimeout();
       return;
     }
@@ -2258,12 +2529,12 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
           (!entry.history || (!run && !view.state.usingHistory && activeRun === requestedRun)))) {
         const live = mode !== 'replay';
         const atHead = live && isLive(view.state) && activeRun === requestedRun;
-        const current = atHead && target && model.targets.find(row => row.slug === target && (!batch || row.batch === batch));
+        const current = atHead && target && findLinkedTarget(target, batch);
         if (current) {
           setPin(current);
           clearPendingLink();
         } else if (engine.selectLiveFrame(requestedRun, {batch, target, live})) {
-          const selected = model.targets.find(row => row.slug === target && (!batch || row.batch === batch));
+          const selected = findLinkedTarget(target, batch);
           setPin(selected ?? null);
           clearPendingLink();
         } else {
@@ -2273,10 +2544,12 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
         return;
       }
       clearPendingLink();
-      if (entry && (activeRun !== requestedRun || (entry.history && !view.state.usingHistory))) engine.selectRun(requestedRun);
-      if (view.state.cursorMode === 'SCRUB' || (mode === 'replay' && isLive(view.state))) engine.pause();
+      if (entry && (activeRun !== requestedRun || (entry.history && (!view.state.usingHistory || view.state.autoHistory)))) {
+        engine.selectRun(requestedRun);
+      }
+      if (view.state.cursorMode === 'SCRUB' || (mode === 'replay' && playing(view.state))) engine.pause();
       if (batch) engine.selectBatch(batch);
-      setPin(model.targets.find(row => row.slug === target && (!batch || row.batch === batch)) ?? null);
+      setPin(findLinkedTarget(target, batch) ?? null);
     } finally {
       applyingLink = false;
     }
@@ -2340,7 +2613,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
           bus.fsm.triggerBurst();
           sky.fsm.triggerStagePulse();
           if (audio) {
-            const idx = advancedStage ? STAGES.findIndex(([id]) => id === advancedStage[1]) : 4;
+            const idx = advancedStage ? stageColumn(advancedStage[1]) : 4;
             audio.playStageStep(idx >= 0 ? idx : 0);
           }
         }
@@ -2356,6 +2629,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       previewDirty = false;
       if (pointerPreview && !pointerPreview.owner.isConnected) pointerPreview = null;
       hovered = pointerPreview ? (pointerPreview.target?.summary ? pointerPreview.target :
+        model.cardTargets.find(target => cellKey(target) === cellKey(pointerPreview.target)) ??
         model.targets.find(target => cellKey(target) === cellKey(pointerPreview.target))) : null;
       const pinned = view.pinned;
       const livePreview = isLive(view.state) ? latest : null;
@@ -2402,7 +2676,8 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     const previous = sameRun && isLive(view.state) ? model.targets : [];
     if (!sameRun) pinnedRecord = null;
     view.state = state;
-    model = modelFor(state);
+    model = modelFor(state, cardMode);
+    analytics?.update(analyticsSnapshot(state));
     if (isLive(state)) {
       const available = model.targets.find(target => cellKey(target) === cellKey(latest));
       const finished = new Map(list(state.batches).map(batch => [batch.cycle, Date.parse(batch.finished_utc)]));
@@ -2418,7 +2693,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
     } else {
       latest = null;
     }
-    const wasWorkerPin = pinnedRecord?.workerOnly;
+    const previousPin = pinnedRecord;
     resolvePin();
     counters?.updateVerification(state);
     if (audio && isLive(state)) {
@@ -2430,12 +2705,8 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       }
     }
     dirty = previewDirty = true;
-    if (autoPromoteLive && state.stats.accepted > 0) {
-      autoPromoteLive = false;
-      engine.goLive();
-    }
     applyLink();
-    if (wasWorkerPin && pinned && !pinned.workerOnly) syncRecordedPin();
+    if (pinned && !pinned.workerOnly && cellKey(pinned) !== cellKey(previousPin)) syncRecordedPin();
     requestPaint();
   });
 
@@ -2459,7 +2730,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   }, 1000) : null;
   if (compact) {
     consoleEl.addEventListener('click', event => {
-      if (event.target.closest('a')) cancelAutomaticNavigation();
+      if (event.target.closest('a')) clearPendingLink();
     }, {signal: events.signal});
   } else {
     window.addEventListener('hashchange', () => {
@@ -2468,16 +2739,22 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       applyLink();
     }, {signal: events.signal});
     window.addEventListener('keydown', event => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.key.toLowerCase() !== 'm') return;
-      const tag = event.target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea' || event.target?.isContentEditable) return;
-      audio?.toggle();
-      toolbar?.updateAudio();
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if ((target?.matches?.('input, select, textarea')) || target?.isContentEditable) return;
+      const key = event.key?.toLowerCase();
+      if (key === 'w' && !event.shiftKey && !event.repeat) {
+        if (openWiki()) event.preventDefault();
+      } else if (key === 'm') {
+        audio?.toggle();
+      }
     }, {signal: events.signal});
   }
 
   function destroy() {
     events.abort();
+    wiki?.destroy();
+    analytics?.destroy();
     welcome?.destroy();
     closeCupola();
     xoVoice?.destroy();
