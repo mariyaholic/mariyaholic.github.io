@@ -10,6 +10,7 @@ const SSE_SCHEMA = 'cygnus.live_frame/3';
 const TARGETS_SCHEMA = 'cygnus.live_targets/1';
 const MAX_TARGETS_BYTES = 2 * 1024 * 1024;
 const MAX_RAW_TARGETS = 4096;
+const EMPTY_ROWS = Object.freeze([]);
 const MAX_TARGET_TRANSITIONS = 8;
 const MAX_CATALOG_HISTORY = 40;
 const HISTORY_SCHEMA = 'cygnus.live_history/1';
@@ -28,10 +29,10 @@ export const TRIAGE_STAGE_LABEL = Object.freeze({
 });
 const STAGES = new Set(['idle', 'fetch', 'screen', 'null', 't2_vet', ...Object.keys(TRIAGE_STAGE_COLUMN)]);
 const LANE_PRIORITY = { sweep: 1, t1_recovery: 2, t2_triage: 3 };
-const FLOW_BY_TIER = {
-  t1_recovery: { T0: 't1_to_t0', T2: 't1_to_t2', T3: 't1_to_t3', closed: 't1_to_closed' },
-  t2_triage: { T3: 't2_to_t3', closed: 't2_to_closed', T2: 't2_held' },
-};
+export const FLOW_BY_TIER = Object.freeze({
+  t1_recovery: Object.freeze({ T0: 't1_to_t0', T2: 't1_to_t2', T3: 't1_to_t3', closed: 't1_to_closed' }),
+  t2_triage: Object.freeze({ T3: 't2_to_t3', closed: 't2_to_closed', T2: 't2_held' }),
+});
 const FLOW_KEYS = new Set(Object.values(FLOW_BY_TIER).flatMap(Object.values));
 const SPEEDS = new Set([1, 5, 20, 60]);
 const PUBLIC_LABEL = /^(?:[\p{L}\p{N} _()+,−–·-]|(?<=\d)\.(?=\d))+$/u;
@@ -381,8 +382,7 @@ function tierFlowsFor(targets, rawTargets, batches, batchTimes, snapshot, elapse
       if (bucket === newer && inSnapshot.has(lane)) countOutcome(superseded, lane, inSnapshot.get(lane));
     }
   }
-  const namedCounts = {};
-  for (const [key, count] of Object.entries(baseline.counts)) addCount(namedCounts, key, count);
+  const namedCounts = { ...baseline.counts };
   for (const [key, count] of Object.entries(newer.counts)) addCount(namedCounts, key, count);
   for (const { cycle, counts: totals } of batches) {
     const byTier = FLOW_BY_TIER[batchLaneKind(cycle)];
@@ -425,14 +425,10 @@ function historyTierTotals(batches, flows) {
   };
   for (const [lane, outcomes] of Object.entries(FLOW_BY_TIER)) {
     const source = batchOriginTier(lane);
-    for (const [tier, flow] of Object.entries(outcomes)) {
-      if (tier === source) continue;
-      apply(source, tier, Math.min(flows[flow] ?? 0, named[flow] ?? 0));
-    }
-    for (const [tier, flow] of Object.entries(outcomes)) {
-      if (tier === source) continue;
-      apply(source, tier, (flows[flow] ?? 0) - Math.min(flows[flow] ?? 0, named[flow] ?? 0));
-    }
+    const transfers = Object.entries(outcomes).filter(([tier]) => tier !== source);
+    // Apply identified targets first when outcomes compete for the same source tier.
+    for (const [tier, flow] of transfers) apply(source, tier, Math.min(flows[flow] ?? 0, named[flow] ?? 0));
+    for (const [tier, flow] of transfers) apply(source, tier, Math.max(0, (flows[flow] ?? 0) - (named[flow] ?? 0)));
   }
   return totals;
 }
@@ -544,6 +540,55 @@ export async function verifySignedEnvelope(envelopeRaw, options = {}) {
   return validateFrameBody(body, { ...options, schema: envelope.schema });
 }
 
+const STRIDE = 16;
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+let catalogueRequest;
+
+function readRecords(bytes, info, fields) {
+  if (!Number.isSafeInteger(info?.count) || info.count < 1 || info.record_bytes !== STRIDE ||
+      info.fields?.join(' ') !== fields || info.byte_length !== info.count * STRIDE ||
+      bytes?.byteLength !== info.byte_length) {
+    throw new Error('Sky catalogue binary does not match its manifest');
+  }
+  const { buffer, byteOffset } = ArrayBuffer.isView(bytes) ? bytes : { buffer: bytes, byteOffset: 0 };
+  if (LITTLE_ENDIAN && byteOffset % 4 === 0) return new Float32Array(buffer, byteOffset, info.count * 4);
+  const view = new DataView(buffer, byteOffset, bytes.byteLength);
+  return Float32Array.from({ length: info.count * 4 }, (_, i) => view.getFloat32(i * 4, true));
+}
+
+export function parseSkyCatalogue(metadata, starBytes, milkywayBytes) {
+  if (metadata?.version !== 1 || !metadata.constellations || !metadata.landmarks) {
+    throw new Error('Unsupported sky catalogue manifest');
+  }
+  return {
+    metadata,
+    stars: readRecords(starBytes, metadata.stars, 'ra_deg dec_deg vmag bv'),
+    milkyway: readRecords(milkywayBytes, metadata.milkyway, 'x y z log_density'),
+    constellations: metadata.constellations,
+    landmarks: metadata.landmarks,
+  };
+}
+
+export function loadSkyCatalogue() {
+  if (!catalogueRequest) {
+    const manifest = new URL('./sky/catalogue.json', import.meta.url);
+    const read = async (url, format) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Sky catalogue request failed (HTTP ${response.status})`);
+      return response[format]();
+    };
+    catalogueRequest = Promise.all([
+      read(manifest, 'json'),
+      read(new URL('stars.bin', manifest), 'arrayBuffer'),
+      read(new URL('milkyway.bin', manifest), 'arrayBuffer'),
+    ]).then(([metadata, stars, milkyway]) => parseSkyCatalogue(metadata, stars, milkyway)).catch(error => {
+      catalogueRequest = undefined;
+      throw error;
+    });
+  }
+  return catalogueRequest;
+}
+
 const LINK_FIELDS = ['run', 'batch', 'target', 'mode'];
 const LINK_PATTERNS = { run: RUN, batch: CYCLE, target: SLUG, mode: /^(live|replay)$/ };
 
@@ -642,6 +687,15 @@ async function readHistory(fetchFn, manifestUrl, signal) {
   return { history, defaultRun: manifest.default_run };
 }
 
+// Snapshot rows are replaced by the engine whenever telemetry changes.
+function freezeSnapshot(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const key of Object.keys(value)) freezeSnapshot(value[key]);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 export function createLiveEngine({
   EventSourceCtor = globalThis.EventSource,
   fetchFn = (...args) => globalThis.fetch(...args),
@@ -686,7 +740,7 @@ export function createLiveEngine({
     accepted: 0, droppedInvalidSig: 0, droppedSchema: 0, droppedReplay: 0,
     droppedOverflow: 0, droppedStale: 0, reconnects: 0,
   };
-  const listeners = new Set();
+  const listeners = new Map();
   const liveRing = [];
   const liveCatalogs = new Map();
   const runSeqByRun = new Map();
@@ -710,9 +764,117 @@ export function createLiveEngine({
   let lastCatalogAttempt = null;
   const catalogLoads = new Map();
 
-  function getState() {
-    const recorded = usingHistory ? history.get(activeRun) : null;
+  let snapshot;
+  let batchRevision = 0;
+  let seriesHistory, seriesRevision, historySeries;
+  let rollupFrom = Infinity, rollupUntil = -Infinity;
+  let day, week;
+  let catalogSource, catalogRevision, catalogView;
+  let timelineFrame, timelineView;
+
+  function seriesForHistory() {
+    if (seriesHistory === history && seriesRevision === batchRevision) return historySeries;
+    seriesHistory = history;
+    seriesRevision = batchRevision;
+    rollupFrom = Infinity;
+    const seenBatches = new Map();
+    for (const [run, record] of history) {
+      for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
+    }
+    for (const [run, { liveBatchCatalog }] of liveCatalogs) {
+      for (const entry of liveBatchCatalog.values()) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
+    }
+    historySeries = [];
+    for (const { run, entry } of seenBatches.values()) {
+      const { cycle, finished_utc: finishedUtc, elapsed_s: elapsedS, counts } = entry;
+      const finishedMs = utcMillis(finishedUtc);
+      if (!Number.isFinite(finishedMs)) continue;
+      const lane_kind = batchLaneKind(cycle);
+      const targets = countScreened(counts);
+      const findings = countFindings(counts);
+      const newTargets = lane_kind === 'sweep' ? targets : 0;
+      const newFindings = lane_kind === 'sweep' ? findings : 0;
+      historySeries.push({
+        cycle, run, finishedUtc, finishedMs, elapsedS, targets, findings, lane_kind, newTargets, newFindings,
+        ratePerHr: elapsedS > 0 ? (findings / elapsedS) * 3600 : null,
+        ...(lane_kind === 't1_recovery' ? { shard: 'recovery' } :
+          lane_kind === 't2_triage' ? { shard: 'triage' } : {}),
+      });
+    }
+    historySeries.sort((a, b) => a.finishedMs - b.finishedMs || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
+      a.cycle.localeCompare(b.cycle, 'en') || a.run.localeCompare(b.run, 'en'));
+    let cumulativeTargets = 0;
+    let cumulativeFindings = 0;
+    const totalsByRun = new Map();
+    for (const point of historySeries) {
+      const { newTargets, newFindings } = point;
+      cumulativeTargets += newTargets;
+      cumulativeFindings += newFindings;
+      const runTotals = totalsByRun.get(point.run) ?? { targets: 0, findings: 0 };
+      runTotals.targets += newTargets;
+      runTotals.findings += newFindings;
+      totalsByRun.set(point.run, runTotals);
+      point.cumulativeTargets = cumulativeTargets;
+      point.cumulativeFindings = cumulativeFindings;
+      point.runCumulativeTargets = runTotals.targets;
+      point.runCumulativeFindings = runTotals.findings;
+    }
+    return freezeSnapshot(historySeries);
+  }
+
+  function windowRollups(series, refMs) {
+    if (refMs >= rollupFrom && refMs < rollupUntil) return;
+    rollupFrom = refMs;
+    rollupUntil = Infinity;
+    day = { findings: 0, targets: 0, batches: 0 };
+    week = { ...day };
+    for (const { finishedMs, newFindings, newTargets } of series) {
+      const start = finishedMs - 300_000;
+      if (refMs < start) {
+        rollupUntil = Math.min(rollupUntil, start);
+        continue;
+      }
+      for (const [totals, days] of [[day, 1], [week, 7]]) {
+        const end = finishedMs + days * 86_400_000;
+        if (refMs <= end) {
+          totals.findings += newFindings;
+          totals.targets += newTargets;
+          totals.batches += 1;
+          rollupUntil = Math.min(rollupUntil, end);
+        }
+      }
+    }
+  }
+
+  function catalogFor(recorded, catalog) {
+    const source = recorded ?? catalog ?? null;
+    const revision = recorded ? 0 : catalog?.revision ?? 0;
+    if (catalogView && source === catalogSource && revision === catalogRevision) return catalogView;
+    catalogSource = source;
+    catalogRevision = revision;
+    timelineView = null;
+    const batches = recorded?.batches ?? Array.from(catalog?.liveBatchCatalog.values() ?? []).sort((a, b) =>
+      a.finished_utc.localeCompare(b.finished_utc) || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
+      a.cycle.localeCompare(b.cycle, 'en'));
+    const batchTimes = new Map(batches.map(batch => [batch.cycle, batch.finished_utc]));
+    const targetRows = recorded?.targets ?? catalogTargetRows(catalog?.liveTargetCatalog);
+    const reducedTargets = reduceTargets(targetRows, batchTimes);
+    const rawTargets = orderTargetHistory([...targetRows], target => target.batch, target => batchTimes.get(target.batch))
+      .slice(-MAX_RAW_TARGETS);
+    const targets = reducedTargets.map(displayTarget);
+    const liveFlows = !recorded && tierFlowsFor(reducedTargets, targetRows, batches, batchTimes, catalog?.flowSnapshot, null);
+    return catalogView = { batches, batchTimes, targetRows, targets, rawTargets, liveFlows };
+  }
+
+  function getSnapshot() {
+    const now = nowFn();
+    const verifiedMs = utcMillis(lastVerifiedUtc ?? '');
     const current = frames[frameIndex];
+    const recorded = usingHistory ? history.get(activeRun) : null;
+    const activeUtc = (recorded ? current?.finished_utc : current?.utc) ?? null;
+    const activeMs = utcMillis(activeUtc ?? '');
+    const refMs = Math.max(now, Number.isFinite(verifiedMs) ? verifiedMs : 0, Number.isFinite(activeMs) ? activeMs : 0);
+    if (snapshot && refMs >= rollupFrom && refMs < rollupUntil) return snapshot;
     const bufferPosition = frameIndex >= 0 ? frameIndex + 1 : 0;
     const rawSeq = runSeqByRun.get(activeRun) ?? 0;
     const currentRawSeq = Number.isSafeInteger(current?.seq) ? current.seq : 0;
@@ -743,7 +905,8 @@ export function createLiveEngine({
         stats.droppedOverflow + stats.droppedStale,
     };
     const runs = new Map(Array.from(history, ([run, record]) => [run, { ...record.summary, history: true }]));
-    const latestLiveByRun = new Map(liveRing.map(frame => [frame.run, frame]));
+    const latestLiveByRun = new Map();
+    for (const frame of liveRing) latestLiveByRun.set(frame.run, frame);
     for (const frame of latestLiveByRun.values()) {
       const existing = runs.get(frame.run);
       runs.set(frame.run, existing ? { ...existing, live: true } : {
@@ -756,79 +919,35 @@ export function createLiveEngine({
         tier_totals: frame.tier_totals,
       });
     }
-    const completedBatches = recorded && frameIndex >= 0 ? frames.slice(0, frameIndex + 1) : null;
-    const activeTimed = (completedBatches ?? current?.recent_batches ?? [])
-      .filter((entry) => Number.isFinite(entry?.elapsed_s) && entry.elapsed_s > 0);
-    let elapsedSeconds = 0;
-    let timedFindings = 0;
-    let timedTargets = 0;
-    for (const entry of activeTimed) {
-      elapsedSeconds += entry.elapsed_s;
-      timedFindings += countFindings(entry.counts);
-      timedTargets += countScreened(entry.counts);
-    }
-    const activeUtc = (recorded ? current?.finished_utc : current?.utc) ?? null;
-    const refMs = Math.max(
-      nowFn(),
-      Number.isFinite(utcMillis(lastVerifiedUtc ?? '')) ? utcMillis(lastVerifiedUtc) : 0,
-      Number.isFinite(utcMillis(activeUtc ?? '')) ? utcMillis(activeUtc) : 0,
-    );
-    const seenBatches = new Map();
-    for (const [run, record] of history) {
-      for (const entry of record.batches) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
-    }
-    for (const [run, { liveBatchCatalog }] of liveCatalogs) {
-      for (const entry of liveBatchCatalog.values()) seenBatches.set(`${run}/${entry.cycle}`, { run, entry });
-    }
-    const day = { findings: 0, targets: 0, batches: 0 };
-    const week = { findings: 0, targets: 0, batches: 0 };
-    const historySeries = [];
-    for (const { run, entry } of seenBatches.values()) {
-      const { cycle, finished_utc: finishedUtc, elapsed_s: elapsedS, counts } = entry;
-      const finishedMs = utcMillis(finishedUtc);
-      if (!Number.isFinite(finishedMs)) continue;
-      const lane_kind = batchLaneKind(cycle);
-      const targets = countScreened(counts);
-      const findings = countFindings(counts);
-      const newTargets = lane_kind === 'sweep' ? targets : 0;
-      const newFindings = lane_kind === 'sweep' ? findings : 0;
-      historySeries.push({
-        cycle, run, finishedUtc, finishedMs, elapsedS, targets, findings, lane_kind, newTargets, newFindings,
-        ratePerHr: elapsedS > 0 ? (findings / elapsedS) * 3600 : null,
-        ...(lane_kind === 't1_recovery' ? { shard: 'recovery' } :
-          lane_kind === 't2_triage' ? { shard: 'triage' } : {}),
-      });
-      const ageMs = refMs - finishedMs;
-      if (ageMs < -300_000) continue;
-      if (ageMs <= 86_400_000) {
-        day.findings += newFindings;
-        day.targets += newTargets;
-        day.batches += 1;
+    const catalog = liveCatalogs.get(activeRun);
+    const { batches, batchTimes, targetRows, targets, rawTargets, liveFlows } = catalogFor(recorded, catalog);
+    if (!timelineView || timelineFrame !== current) {
+      timelineFrame = current;
+      const completedBatches = recorded ? frames.slice(0, frameIndex + 1) : current?.recent_batches ?? [];
+      let tierFlows = liveFlows;
+      if (recorded) {
+        const cycles = new Set(completedBatches.map(batch => batch.cycle));
+        const rows = targetRows.filter(target => cycles.has(target.batch));
+        tierFlows = tierFlowsFor(reduceTargets(rows, batchTimes), rows, completedBatches, batchTimes, null, cycles);
       }
-      if (ageMs <= 7 * 86_400_000) {
-        week.findings += newFindings;
-        week.targets += newTargets;
-        week.batches += 1;
+      let elapsedSeconds = 0, timedFindings = 0, timedTargets = 0, timedBatches = 0;
+      for (const entry of completedBatches) {
+        if (!(entry.elapsed_s > 0)) continue;
+        elapsedSeconds += entry.elapsed_s;
+        timedFindings += countFindings(entry.counts);
+        timedTargets += countScreened(entry.counts);
+        timedBatches++;
       }
+      timelineView = {
+        completedBatches, tierFlows, elapsedSeconds, timedBatches,
+        historyTotals: recorded && frameIndex >= 0 ? historyTierTotals(completedBatches, tierFlows) : null,
+        rateFindingsPerHr: elapsedSeconds > 0 ? (timedFindings / elapsedSeconds) * 3600 : null,
+        rateTargetsPerHr: elapsedSeconds > 0 ? (timedTargets / elapsedSeconds) * 3600 : null,
+      };
     }
-    historySeries.sort((a, b) => a.finishedMs - b.finishedMs || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
-      a.cycle.localeCompare(b.cycle, 'en') || a.run.localeCompare(b.run, 'en'));
-    let cumulativeTargets = 0;
-    let cumulativeFindings = 0;
-    const totalsByRun = new Map();
-    for (const point of historySeries) {
-      const { newTargets, newFindings } = point;
-      cumulativeTargets += newTargets;
-      cumulativeFindings += newFindings;
-      const runTotals = totalsByRun.get(point.run) ?? { targets: 0, findings: 0 };
-      runTotals.targets += newTargets;
-      runTotals.findings += newFindings;
-      totalsByRun.set(point.run, runTotals);
-      point.cumulativeTargets = cumulativeTargets;
-      point.cumulativeFindings = cumulativeFindings;
-      point.runCumulativeTargets = runTotals.targets;
-      point.runCumulativeFindings = runTotals.findings;
-    }
+    const { completedBatches, tierFlows, historyTotals, ...rates } = timelineView;
+    const series = seriesForHistory();
+    windowRollups(series, refMs);
     const project = { findings: 0, targets: 0, batches: 0, runs: runs.size };
     for (const [run, summary] of runs) {
       const liveHead = latestLiveByRun.get(run);
@@ -842,58 +961,36 @@ export function createLiveEngine({
       project.targets += Math.max(countScreened(tierTotals), Number.isFinite(totalTargets) ? totalTargets : 0);
       project.batches += Number.isFinite(nBatches) ? nBatches : 0;
     }
-    const rollups = {
-      rateFindingsPerHr: elapsedSeconds > 0 ? (timedFindings / elapsedSeconds) * 3600 : null,
-      rateTargetsPerHr: elapsedSeconds > 0 ? (timedTargets / elapsedSeconds) * 3600 : null,
-      timedBatches: activeTimed.length,
-      elapsedSeconds,
-      day,
-      week,
-      project,
-      historySeries,
-    };
-    const catalog = liveCatalogs.get(activeRun);
-    const batches = recorded?.batches ?? Array.from(catalog?.liveBatchCatalog.values() ?? []).sort((a, b) =>
-      a.finished_utc.localeCompare(b.finished_utc) || CYCLE_ORDER.compare(a.cycle, b.cycle) ||
-      a.cycle.localeCompare(b.cycle, 'en'));
-    const batchTimes = new Map(batches.map(batch => [batch.cycle, batch.finished_utc]));
-    const targetRows = recorded?.targets ?? catalogTargetRows(catalog?.liveTargetCatalog);
-    const reducedTargets = reduceTargets(targetRows, batchTimes);
-    const rawTargets = orderTargetHistory([...targetRows], target => target.batch, target => batchTimes.get(target.batch))
-      .slice(-MAX_RAW_TARGETS);
-    const elapsedCycles = completedBatches && new Set(completedBatches.map(batch => batch.cycle));
-    const flowRows = elapsedCycles ? targetRows.filter(target => elapsedCycles.has(target.batch)) : targetRows;
-    const tierFlows = tierFlowsFor(elapsedCycles ? reduceTargets(flowRows, batchTimes) : reducedTargets,
-      flowRows, completedBatches ?? batches, batchTimes, recorded ? null : catalog?.flowSnapshot, elapsedCycles);
-    const historyTotals = completedBatches && historyTierTotals(completedBatches, tierFlows);
+    const rollups = { ...rates, day, week, project, historySeries: series };
     const activeCycles = recorded || !catalog ? [] : Array.from(catalog.activeCycles.values())
       .filter(cycle => !catalog.liveBatchCatalog.has(cycle)).sort(CYCLE_ORDER.compare);
-    return structuredClone({
+    return snapshot = freezeSnapshot({
       cursorMode, connState, activeRun, usingHistory, autoHistory, frameIndex, frameCount: frames.length, activeBatch,
       activeCycles,
       activeTarget, activeTargetBatch, selectedWorkerLane, replaySpeed,
       activeUtc,
       processed: historyTotals ? countScreened(historyTotals) : current?.processed_targets ?? null,
       goal: current?.target_goal ?? recorded?.summary.total_targets ?? null,
-      workers: current?.workers ?? [],
-      recentEvents: current?.recent_events ?? [],
+      workers: current?.workers ?? EMPTY_ROWS,
+      recentEvents: current?.recent_events ?? EMPTY_ROWS,
       batches,
-      completedBatches: completedBatches ?? current?.recent_batches ?? [],
-      targets: reducedTargets.map(displayTarget), rawTargets, tierFlows,
+      completedBatches,
+      targets, rawTargets, tierFlows,
       tierTotals: historyTotals ?? recorded?.summary.tier_totals ?? current?.tier_totals ?? {},
       spocSectors: current?.spoc_sectors ?? null,
       host: current?.host ?? null,
       session: current?.session ?? null,
-      expectedIntervalS, lastVerifiedUtc, stats, runStats, rollups, runs: [...runs.values()], historyLoaded, historyDefaultRun,
+      expectedIntervalS, lastVerifiedUtc, stats: { ...stats }, runStats, rollups, runs: [...runs.values()], historyLoaded, historyDefaultRun,
     });
   }
 
   function notify() {
+    snapshot = null;
     if (listeners.size === 0) return;
-    const snapshot = getState();
-    for (const listener of [...listeners]) {
+    const state = getSnapshot();
+    for (const [listener, readonly] of [...listeners]) {
       try {
-        listener(structuredClone(snapshot));
+        listener(readonly ? state : structuredClone(state));
       } catch (error) {
         globalThis.reportError?.(error);
       }
@@ -941,15 +1038,19 @@ export function createLiveEngine({
     if (activeTarget && !findTarget(activeRun, activeTarget, activeTargetBatch, recorded)) pinTarget(null);
   }
 
+  function useTimeline(run, nextFrames, index, recorded = false) {
+    activeRun = run;
+    usingHistory = recorded;
+    frames = nextFrames;
+    seek(index);
+  }
+
   function followHead() {
     hold('LIVE');
-    const head = liveRing.at(-1);
-    const run = head?.run ?? null;
+    const run = liveRing.at(-1)?.run ?? null;
     if (activeRun !== run) pinTarget(null);
-    activeRun = run;
-    usingHistory = false;
-    frames = framesForRun(run);
-    seek(frames.length - 1);
+    const nextFrames = framesForRun(run);
+    useTimeline(run, nextFrames, nextFrames.length - 1);
   }
 
   function refreshTimeline() {
@@ -1023,7 +1124,7 @@ export function createLiveEngine({
   function mergeLiveCatalog(run, batches, targets, version = null, flowSnapshot = undefined) {
     if (!liveCatalogs.has(run)) {
       liveCatalogs.set(run, {
-        liveBatchCatalog: new Map(), liveTargetCatalog: new Map(), versions: new Map(), activeCycles: new Map(),
+        liveBatchCatalog: new Map(), liveTargetCatalog: new Map(), versions: new Map(), activeCycles: new Map(), revision: 0,
       });
     }
     const state = liveCatalogs.get(run);
@@ -1035,7 +1136,8 @@ export function createLiveEngine({
       const prior = versions.get(key);
       if (version && (prior === null || !newerThan(prior))) return;
       versions.set(key, version);
-      if (version && JSON.stringify(catalog.get(key)) === JSON.stringify(row)) return;
+      if (JSON.stringify(catalog.get(key)) === JSON.stringify(row)) return;
+      if (catalog === liveBatchCatalog) batchRevision++;
       catalog.set(key, row);
       changed = true;
     };
@@ -1089,6 +1191,7 @@ export function createLiveEngine({
         changed = true;
       }
     }
+    if (changed) state.revision++;
     return changed;
   }
 
@@ -1182,9 +1285,7 @@ export function createLiveEngine({
     }
     armStaleTimer(age);
     if (direct) void refreshTargetCatalog(body);
-    if (body.kind === 'heartbeat' && sameTelemetryState(liveRing.at(-1), body)) {
-      return;
-    }
+    if (body.kind === 'heartbeat' && sameTelemetryState(liveRing.at(-1), body)) return;
     mergeLiveCatalog(body.run, body.recent_batches, body.targets);
     noteActiveCycles(body);
     liveRing.push(body);
@@ -1310,10 +1411,7 @@ export function createLiveEngine({
     if (!recorded && !nextFrames.length) return false;
     hold();
     if (activeRun !== run) pinTarget(null);
-    activeRun = run;
-    usingHistory = Boolean(recorded);
-    frames = nextFrames;
-    seek(0);
+    useTimeline(run, nextFrames, 0, Boolean(recorded));
     return true;
   }
 
@@ -1339,6 +1437,7 @@ export function createLiveEngine({
       historyLoad?.abort();
       closeSource();
       connState = 'OFFLINE';
+      snapshot = null;
       listeners.clear();
     },
     async loadHistory(url = historyUrl) {
@@ -1388,17 +1487,11 @@ export function createLiveEngine({
       if (batchIndex < 0 && !pinned && !hasLiveBatch(run, cycle)) return false;
       const targetIndex = pinned ? candidates.findIndex((frame) => frame.targets.some(
         (entry) => entry.batch === pinned.batch && entry.slug === pinned.slug)) : -1;
-      let index = candidates.length - 1;
-      if (!live) {
-        if (targetIndex >= 0) index = targetIndex;
-        else if (!pinned && batchIndex >= 0) index = batchIndex;
-      }
+      const replayIndex = targetIndex >= 0 ? targetIndex : pinned ? -1 : batchIndex;
+      const index = live || replayIndex < 0 ? candidates.length - 1 : replayIndex;
       hold(live && candidates[index] === liveRing.at(-1) ? 'LIVE' : 'PAUSED');
       if (activeRun !== run || pinned) pinTarget(pinned);
-      activeRun = run;
-      usingHistory = false;
-      frames = candidates;
-      seek(index);
+      useTimeline(run, candidates, index);
       if (cycle) activeBatch = cycle;
       notify();
       return true;
@@ -1443,9 +1536,8 @@ export function createLiveEngine({
       if (destroyed || cursorMode === 'REPLAY') return;
       autoHistory = false;
       refreshTimeline();
-      if (frames.length < 2) {
-        hold();
-      } else {
+      if (frames.length < 2) hold();
+      else {
         if (frameIndex >= frames.length - 1) seek(0);
         cursorMode = 'REPLAY';
         scheduleReplay();
@@ -1485,11 +1577,12 @@ export function createLiveEngine({
       seek(frameIndex + delta);
       notify();
     },
-    getState,
-    subscribe(listener) {
+    getState: () => structuredClone(getSnapshot()),
+    getSnapshot,
+    subscribe(listener, { readonly = false } = {}) {
       if (typeof listener !== 'function') throw new TypeError('A state listener is required');
       if (destroyed) return () => {};
-      listeners.add(listener);
+      listeners.set(listener, readonly);
       return () => listeners.delete(listener);
     },
   };

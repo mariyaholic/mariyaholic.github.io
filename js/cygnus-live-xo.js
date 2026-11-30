@@ -233,9 +233,16 @@ export function createXoVoice({ voiceBase = DEFAULT_VOICE_BASE, audio, win = glo
   };
 }
 
-function addElement(parent, tag, properties) {
+export function setAttributes(element, attrs) {
+  for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+  return element;
+}
+
+export function addElement(parent, tag, properties, styles, attrs) {
   const element = parent.ownerDocument.createElement(tag);
   Object.assign(element, properties);
+  if (styles) Object.assign(element.style, styles);
+  if (attrs) setAttributes(element, attrs);
   parent.append(element);
   return element;
 }
@@ -311,17 +318,10 @@ export function createXoWelcome(container, { storage, onClose, avatarUrl, voice 
     voice, clipId: 'welcome', text: [title, intro, ...highlights.map(item => item.detail)].join(' '),
     portrait, idleLabel: 'Voice Briefing', stopLabel: 'Stop Voice', signal: events.signal,
   });
-  const support = addElement(actions, 'a', {
-    className: 'cl-xo-kofi',
-    href: 'https://ko-fi.com/O5O5YFZ0W',
-    target: '_blank',
-    rel: 'noopener noreferrer',
-    textContent: 'Support on Ko-fi ↗',
+  addElement(actions, 'a', { className: 'cl-xo-kofi', textContent: 'Support on Ko-fi ↗' }, null, {
+    href: 'https://ko-fi.com/O5O5YFZ0W', target: '_blank', rel: 'noopener noreferrer',
+    'aria-label': 'Support Cygnus Observatory on Ko-fi',
   });
-  support.setAttribute('href', 'https://ko-fi.com/O5O5YFZ0W');
-  support.setAttribute('target', '_blank');
-  support.setAttribute('rel', 'noopener noreferrer');
-  support.setAttribute('aria-label', 'Support Cygnus Observatory on Ko-fi');
 
   let dismissed = false;
   let returnFocus;
@@ -356,8 +356,7 @@ export function createXoWelcome(container, { storage, onClose, avatarUrl, voice 
     onClose?.();
   }
   const listenerOptions = { signal: events.signal };
-  dismiss.addEventListener('click', close, listenerOptions);
-  begin.addEventListener('click', close, listenerOptions);
+  for (const control of [dismiss, begin]) control.addEventListener('click', close, listenerOptions);
   document.addEventListener('keydown', event => {
     if (!isOpen() || isXoHelpOpen(document) || !escapePressed(event)) return;
     event.preventDefault();
@@ -383,10 +382,10 @@ export function attachXoHelp(headerEl, key, { root = headerEl, signal, onToggle,
   const events = new AbortController();
   const id = `cl-xo-help-${++nextId}`;
   const el = addElement(headerEl, 'button', { className: 'cl-xo-help-btn', type: 'button', textContent: '?' });
-  el.setAttribute('aria-label', `Ask Ava Crescentia about ${title}`);
-  el.setAttribute('aria-haspopup', 'dialog');
-  el.setAttribute('aria-expanded', 'false');
-  el.setAttribute('aria-controls', id);
+  setAttributes(el, {
+    'aria-label': `Ask Ava Crescentia about ${title}`, 'aria-haspopup': 'dialog',
+    'aria-expanded': 'false', 'aria-controls': id,
+  });
 
   const popover = addElement(root, 'section', { className: 'cl-xo-popover', id, hidden: true });
   const heading = addElement(popover, 'header', { className: 'cl-xo-popover-head' });
@@ -400,9 +399,7 @@ export function attachXoHelp(headerEl, key, { root = headerEl, signal, onToggle,
   });
   const dismiss = addElement(actions, 'button', { className: 'cl-xo-popover-close', type: 'button', textContent: '×' });
   dismiss.setAttribute('aria-label', 'Close XO help');
-  popover.setAttribute('role', 'dialog');
-  popover.setAttribute('aria-labelledby', `${id}-title`);
-  popover.setAttribute('aria-describedby', `${id}-summary`);
+  setAttributes(popover, { role: 'dialog', 'aria-labelledby': `${id}-title`, 'aria-describedby': `${id}-summary` });
   addElement(popover, 'p', { className: 'cl-xo-summary', id: `${id}-summary`, textContent: summary });
   const list = addElement(popover, 'ul', { className: 'cl-xo-tips' });
   for (const tip of tips) addElement(list, 'li', { textContent: tip });

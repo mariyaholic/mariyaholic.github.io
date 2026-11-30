@@ -1,8 +1,8 @@
+import { addElement, setAttributes } from './cygnus-live-xo.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
-function entry(id, title, description, keywords = '') {
-  return { id, title, description, keywords };
-}
+function entry(id, title, description, keywords = '') { return { id, title, description, keywords }; }
 
 export const WIKI_SECTIONS = [
   {
@@ -76,24 +76,88 @@ export function filterWikiEntries(query, tabId) {
     }).map(item => ({ ...item, sectionId: section.id, sectionTitle: section.title })));
 }
 
-function add(parent, tag, className, text) {
-  const el = parent.ownerDocument.createElement(tag);
-  if (className) el.className = className;
-  if (text) el.textContent = text;
-  parent.append(el);
-  return el;
+export function add(parent, tag, className, text, attrs) {
+  const properties = {};
+  if (className) properties.className = className;
+  if (text) properties.textContent = text;
+  return addElement(parent, tag, properties, null, attrs);
 }
 
-function style(el, properties) {
+export function style(el, properties) {
   for (const [name, value] of Object.entries(properties)) el.style.setProperty(name, value);
 }
 
-function svgAdd(parent, name, attrs, text) {
-  const el = parent.ownerDocument.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+export function svgAdd(parent, name, attrs, text, doc = parent.ownerDocument) {
+  const el = doc.createElementNS?.(SVG, name) ?? doc.createElement(name);
+  setAttributes(el, attrs);
   if (text) el.textContent = text;
-  parent.append(el);
+  parent?.append(el);
   return el;
+}
+
+export function dialogHeader(container, className, id, title, closeLabel, closeClass) {
+  const el = add(container, 'dialog', `cl-panel ${className}`, '', {
+    role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': `${id}-title`,
+  });
+  el.hidden = true;
+  const head = add(el, 'header', 'cl-panel-head');
+  const heading = add(head, 'h2', '', title);
+  heading.id = `${id}-title`;
+  const closeButton = add(head, 'button', closeClass, '×', { 'aria-label': closeLabel });
+  closeButton.type = 'button';
+  return { el, closeButton };
+}
+
+export function createDialog(el, focus, { focusSelector, onClose, layout }) {
+  style(el, { position: 'fixed', inset: '0', margin: 'auto', 'z-index': '10', overflow: 'auto',
+    color: 'var(--cl-ink, #e8eef2)', 'color-scheme': 'dark', ...layout });
+  const doc = el.ownerDocument;
+  let previousFocus;
+  const isOpen = () => !el.hidden;
+  function open() {
+    if (isOpen()) return;
+    previousFocus = doc.activeElement;
+    el.hidden = false;
+    if (el.showModal) el.showModal();
+    else el.setAttribute('open', '');
+    focus.focus();
+  }
+
+  function close(notify = true) {
+    if (!isOpen()) return;
+    el.hidden = true;
+    if (el.close) el.close();
+    else el.removeAttribute('open');
+    if (previousFocus?.isConnected) previousFocus.focus();
+    previousFocus = null;
+    onClose(notify);
+  }
+
+  el.addEventListener('cancel', event => {
+    event.preventDefault();
+    close();
+  });
+  el.addEventListener('close', () => {
+    if (isOpen() && !el.open) close();
+  });
+  el.addEventListener('keydown', event => {
+    if (!isOpen()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (event.key === 'Tab') {
+      const focusable = [...el.querySelectorAll(focusSelector)]
+        .filter(node => node.tabIndex >= 0 && !node.disabled && !node.closest('[hidden]'));
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (doc.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  });
+  return { open, close, isOpen };
 }
 
 function drawPipeline(parent) {
@@ -160,36 +224,21 @@ export function createObservatoryWiki(container, {
 } = {}) {
   const doc = container.ownerDocument;
   const id = `cl-wiki-${++wikiId}`;
-  const el = add(container, 'dialog', 'cl-panel cl-wiki');
-  el.hidden = true;
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-labelledby', `${id}-title`);
-  style(el, { position: 'fixed', inset: '0', margin: 'auto', 'z-index': '10', width: 'min(60rem, 94vw)',
-    'max-height': '90vh', overflow: 'auto', 'background-color': 'var(--cl-deck, #0c0f13)',
-    color: 'var(--cl-ink, #e8eef2)', font: '1rem/1.5 var(--cl-display, Strait, sans-serif)',
-    'color-scheme': 'dark' });
-  const head = add(el, 'header', 'cl-panel-head');
-  const title = add(head, 'h2', '', 'Observatory Field Guide');
-  title.id = `${id}-title`;
-  const closeButton = add(head, 'button', 'cl-wiki-close', '×');
-  closeButton.type = 'button';
-  closeButton.setAttribute('aria-label', 'Close observatory field guide');
+  const { el, closeButton } = dialogHeader(container, 'cl-wiki', id,
+    'Observatory Field Guide', 'Close observatory field guide', 'cl-wiki-close');
   const label = add(el, 'label', '', 'Search the field guide');
   label.htmlFor = `${id}-search`;
   const search = add(el, 'input', 'cl-wiki-search');
   search.type = 'search';
   search.id = label.htmlFor;
   style(search, { display: 'block', width: '100%', 'box-sizing': 'border-box', 'margin-bottom': '.75rem' });
-  const tabs = add(el, 'div', 'cl-controls cl-mode-switch cl-wiki-tabs');
+  const tabs = add(el, 'div', 'cl-controls cl-mode-switch cl-wiki-tabs', '', {
+    role: 'tablist', 'aria-label': 'Field guide sections',
+  });
   style(tabs, { display: 'flex', 'flex-wrap': 'wrap', gap: '.3rem' });
-  tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Field guide sections');
-  const status = add(el, 'p', 'cl-wiki-status');
-  status.setAttribute('role', 'status');
-  const panel = add(el, 'section', 'cl-wiki-entries');
+  const status = add(el, 'p', 'cl-wiki-status', '', { role: 'status' });
+  const panel = add(el, 'section', 'cl-wiki-entries', '', { role: 'tabpanel' });
   panel.id = `${id}-panel`;
-  panel.setAttribute('role', 'tabpanel');
   panel.tabIndex = 0;
 
   const sections = [{ id: 'all', title: 'All results' }, ...WIKI_SECTIONS];
@@ -197,16 +246,12 @@ export function createObservatoryWiki(container, {
   let activeTab = 'tiers';
   let lastSectionTab = activeTab;
   let query = '';
-  let opened = false;
   let destroyed = false;
-  let previousFocus = null;
 
   for (const section of sections) {
-    const tab = add(tabs, 'button');
+    const tab = add(tabs, 'button', '', '', { role: 'tab', 'aria-controls': panel.id });
     tab.type = 'button';
     tab.id = `${id}-tab-${section.id}`;
-    tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-controls', panel.id);
     tab.addEventListener('click', () => selectTab(section.id));
     tabButtons.set(section.id, tab);
   }
@@ -262,13 +307,8 @@ export function createObservatoryWiki(container, {
       const section = add(panel, 'article', 'cl-wiki-entry');
       const heading = add(section, activeTab === 'all' ? 'h4' : 'h3');
       if (item.id === 'methods' || item.id === 'dossiers') {
-        const path = item.id === 'methods' ? linkHref(methodsUrl, 'https://cygnus-sky.pages.dev/methods/') : linkHref(candidatesUrl, 'https://cygnus-sky.pages.dev/candidates/');
-        const anchor = add(heading, 'a', '', item.title);
-        anchor.setAttribute('href', path);
-        if (path.startsWith('https://')) {
-          anchor.setAttribute('target', '_blank');
-          anchor.setAttribute('rel', 'noopener noreferrer');
-        }
+        const path = item.id === 'methods' ? linkHref(methodsUrl, '/methods/') : linkHref(candidatesUrl, '/candidates/');
+        const anchor = add(heading, 'a', '', item.title); anchor.setAttribute('href', path); if (path.startsWith('https://')) { anchor.setAttribute('target', '_blank'); anchor.setAttribute('rel', 'noopener noreferrer'); }
       } else heading.textContent = item.title;
       add(section, 'p', '', item.description);
     }
@@ -283,46 +323,22 @@ export function createObservatoryWiki(container, {
     render();
   }
 
+  const { open: show, close, isOpen } = createDialog(el, search, {
+    focusSelector: 'button, input, a[href], [tabindex]',
+    onClose: notify => { if (notify) onClose?.(); },
+    layout: { width: 'min(60rem, 94vw)', 'max-height': '90vh', 'background-color': 'var(--cl-deck, #0c0f13)',
+      font: '1rem/1.5 var(--cl-display, Strait, sans-serif)' },
+  });
   function open(tabId) {
     if (destroyed) return;
     selectTab(tabId);
-    if (opened) return;
-    previousFocus = doc.activeElement;
-    opened = true;
-    el.hidden = false;
-    if (el.showModal) el.showModal();
-    else el.setAttribute('open', '');
-    search.focus();
-  }
-
-  function close(notify = true) {
-    if (!opened) return;
-    opened = false;
-    if (el.close) el.close();
-    else el.removeAttribute('open');
-    el.hidden = true;
-    if (previousFocus?.isConnected) previousFocus.focus();
-    previousFocus = null;
-    if (notify) onClose?.();
+    show();
   }
 
   search.addEventListener('input', () => setSearch(search.value));
   closeButton.addEventListener('click', () => close());
-  el.addEventListener('cancel', event => {
-    event.preventDefault();
-    close();
-  });
-  el.addEventListener('close', () => {
-    if (opened && !el.open) close();
-  });
   el.addEventListener('keydown', event => {
-    if (!opened) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
+    if (!isOpen() || event.defaultPrevented) return;
     const visibleTabs = [...tabButtons].filter(([, button]) => !button.hidden);
     const index = visibleTabs.findIndex(([, button]) => event.target === button);
     if (index !== -1 && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -332,21 +348,11 @@ export function createObservatoryWiki(container, {
       selectTab(tabId);
       button.focus();
     }
-    if (event.key === 'Tab') {
-      const focusable = [...el.querySelectorAll('button, input, a[href], [tabindex]')]
-        .filter(node => node.tabIndex >= 0 && !node.disabled && !node.closest('[hidden]'));
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (event.shiftKey ? doc.activeElement === first : doc.activeElement === last) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      }
-    }
   });
   render();
 
   return {
-    el, open, close: () => close(), isOpen: () => opened, setSearch,
+    el, open, close: () => close(), isOpen, setSearch,
     destroy() {
       close(false);
       destroyed = true;
