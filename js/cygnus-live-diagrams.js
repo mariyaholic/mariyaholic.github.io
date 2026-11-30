@@ -2278,8 +2278,8 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   function openWiki() {
     if (!canOpenOverlay()) return false;
     wiki ??= createObservatoryWiki(consoleEl, {
-      methodsUrl: new URL('../methods/', document.baseURI).href,
-      candidatesUrl: new URL('../candidates/', document.baseURI).href,
+      methodsUrl: 'https://cygnus-sky.pages.dev/methods/',
+      candidatesUrl: 'https://cygnus-sky.pages.dev/candidates/',
     });
     wiki.open();
     return true;
