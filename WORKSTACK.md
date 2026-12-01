@@ -2,16 +2,16 @@
 
 ## Open
 
-- Compact `Organon Sonorum`, expanded `Transitus Lucis` flush alignment, instrumental-only rubato + fixed-BPM catalog re-render, themed `KO-FI · SUPPORT` button, and Ava XO Ko-fi briefing + audio help (`fix/compact-audio-synth-deck`, base `main`): Vendored updated JS, CSS, strict `cygnus-live.html` CSP, all 21 reworked full + clean-cut tracks, 8 Ava XO voice clips, and refreshed `data/live-history/VENDOR.sha256` (`159/159 OK`).
+- Mirror `cygnus-live-analytics.js` T2 triage v4 disposition labels (`t2_archival_ceiling` -> `Archival ceiling`, `t2_held_inconclusive` -> `Held inconclusive`) on `feat/t2-triage-v4-analytics` (base `main`).
 - Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Vendored compact `Organon Sonorum` + expanded `Transitus Lucis` flush alignment, themed amber `KO-FI · SUPPORT` button (restoring strict `img-src 'self' data:` CSP), Ava XO Ko-fi briefing + `Organon Sonorum` help card + 8 Kokoro voice clips, and all 21 re-rendered tracks (instrumental-only rubato, fixed-BPM futuristic/horror/synth cadence); refreshed `data/live-history/VENDOR.sha256` (159/159 OK).
-Next: Squash-merge PR #62 into `main` so GitHub Pages republishes `cygnus-live.html`.
-Files: cygnus-live.html, js/cygnus-live-{audio,diagrams,xo}.js, css/cygnus-live.css, audio/*, audio/xo/*, data/live-history/VENDOR.sha256, WORKSTACK.md
-Verify: `sha256sum --strict -c data/live-history/VENDOR.sha256` passed (159/159); headless Firefox alignment verified at `1440×1050`; `uika session check` and `uika encore lint` passed; no new SIM incident
+Done: Mirrored `src/cygnus/publish/static/cygnus-live-analytics.js` from `ad_astra` (`feat/t2-triage-v4-onhold`) to `js/cygnus-live-analytics.js` so `t2_archival_ceiling` maps to `Archival ceiling` and `t2_held_inconclusive` maps to `Held inconclusive`.
+Next: Review and merge the PR into `main` so GitHub Pages updates `cygnus-live.html` analytics.
+Files: js/cygnus-live-analytics.js, WORKSTACK.md
+Verify: `node --check js/cygnus-live-analytics.js`, `git diff --check`, `uika session check`, `uika encore lint LEARNINGS.md`; no new SIM incident
 Blockers: none
 ```
 
