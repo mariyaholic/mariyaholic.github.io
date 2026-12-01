@@ -270,7 +270,9 @@ export function buildTierFlows(snapshot = {}) {
 const DISPOSITION_LABELS = {
   known_toi: 'Known TOI', ephemeris_drift: 'Ephemeris drift', secondary_eb: 'Secondary eclipse / EB',
   gap_artifact: 'Orbit-gap artifact', variability: 'Stellar variability', scattered_light: 'Scattered light',
-  prf_blend: 'PRF blend', promoted_t3: 'Promoted to T3', archival_ceiling: 'Archival ceiling',
+  closed_no_defining_event: 'No defining event', closed_brightening_artifact: 'Measured brightening',
+  closed_failed_localization: 'Off-target localization', closed_known_ephemeris: 'Known transit ephemeris',
+  closed_artifact_guard: 'Discovery artifact', prf_blend: 'PRF blend', promoted_t3: 'Promoted to T3', archival_ceiling: 'Archival ceiling',
 };
 
 function dispositionKey(value) {
