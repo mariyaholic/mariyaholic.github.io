@@ -2,10 +2,17 @@
 
 ## Open
 
-- Mirror Cygnus Live T2 held-out depth carry-forward, single-line `Transitus Lucis` footer, and united `Tabula Stellarum` (Ledger + Pipeline Tabs + Split Batch Rail + Matrix toggle) from `ad_astra` on `feat/live-tabula-depth-footer` (base `main`).
-- Owner review of `docs/natural-site-copy` (copy cleanup, removed deprecated pages, Aria WIP banner, placement prices, new self-hosted font system, real GitHub/X/Ko-fi links on `about.html` and `index.html`, and `#w-cygnus` compact strip overflow fix).
-- Mirror `cygnus-live-analytics.js` T2 triage v4 disposition labels (`t2_archival_ceiling` -> `Archival ceiling`, `t2_held_inconclusive` -> `Held inconclusive`) on `feat/t2-triage-v4-analytics` (base `main`).
+- Mirror `cygnus-live-analytics.js` T2 triage v5 disposition label (`closed_nonpositive_depth` -> `Nonpositive depth`) on `feat/t2-triage-v5-analytics` (base `main`).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
+
+```text
+From→To: gemini.tower → gemini.review   model: gemini-pro
+Done: Mirrored `src/cygnus/publish/static/cygnus-live-analytics.js` from `ad_astra` (`feat/t2-triage-v5-hillclimb`) to `js/cygnus-live-analytics.js` so `closed_nonpositive_depth` maps to `Nonpositive depth`.
+Next: Merge into `main` so GitHub Pages updates `cygnus-live.html` analytics.
+Files: js/cygnus-live-analytics.js, WORKSTACK.md
+Verify: `node --check js/cygnus-live-analytics.js`, `git diff --check`, `uika session check`, `uika encore lint LEARNINGS.md`; no new SIM incident
+Blockers: none
+```
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro
