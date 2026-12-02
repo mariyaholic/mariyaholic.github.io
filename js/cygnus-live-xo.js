@@ -42,10 +42,10 @@ export const XO_HELP = {
   },
   punchcard: {
     title: 'Batch punch card', officer,
-    summary: 'Each column represents a batch. The cells show screening outcomes.',
+    summary: 'Tabula Stellarum shows screening outcomes by target and batch.',
     tips: [
-      'Select a column heading to review its batch, or select a target cell to open its record.',
-      'Batch summaries can show outcome counts when individual target records are unavailable.',
+      'Use the pipeline tabs and outcome bar to filter both views. Select a batch in the Ledger rail to narrow the target list.',
+      'Use the LEDGER | MATRIX switch to change views. Select a ledger row or matrix cell to inspect it in Transitus Lucis.',
     ],
   },
   bus: {

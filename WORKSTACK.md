@@ -2,9 +2,19 @@
 
 ## Open
 
+- Mirror Cygnus Live T2 held-out depth carry-forward, single-line `Transitus Lucis` footer, and united `Tabula Stellarum` (Ledger + Pipeline Tabs + Split Batch Rail + Matrix toggle) from `ad_astra` on `feat/live-tabula-depth-footer` (base `main`).
 - Owner review of `docs/natural-site-copy` (copy cleanup, removed deprecated pages, Aria WIP banner, placement prices, new self-hosted font system, real GitHub/X/Ko-fi links on `about.html` and `index.html`, and `#w-cygnus` compact strip overflow fix).
 - Mirror `cygnus-live-analytics.js` T2 triage v4 disposition labels (`t2_archival_ceiling` -> `Archival ceiling`, `t2_held_inconclusive` -> `Held inconclusive`) on `feat/t2-triage-v4-analytics` (base `main`).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
+
+```text
+From→To: gemini.tower → gemini.review   model: gemini-pro
+Done: Mirrored the updated Cygnus Live static console (`js/cygnus-live-{engine,diagrams,xo}.js`, `css/cygnus-live.css`) from `ad_astra` branch `feat/live-tabula-depth-footer` while preserving `cygnus-sky.pages.dev` absolute wiki links in `js/cygnus-live-diagrams.js`; no new SIM incident.
+Next: Merge after the matching `ad_astra` PR is reviewed and approved.
+Files: js/cygnus-live-engine.js, js/cygnus-live-diagrams.js, js/cygnus-live-xo.js, css/cygnus-live.css, WORKSTACK.md
+Verify: node --check on all 3 JS files; git diff --check; uika session check; uika encore lint LEARNINGS.md; full 277-test JS suite + headless Chrome layout verification passed in ad_astra
+Blockers: none
+```
 
 ```text
 From→To: gemini.impl → gemini.review   model: gemini
