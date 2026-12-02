@@ -1,11 +1,38 @@
-# fonts/: files, sources and licences (rev 6)
+# fonts/: files, sources and licences (rev 8)
 
-`design-sheet.html` loads every face from this folder by relative URL (`fonts/...`), always with `font-display: swap`. Nothing is fetched from a CDN.
+`css/site.css` loads every main-site face from this folder by relative URL (`fonts/...`), always with `font-display: swap`. Nothing is fetched from a CDN.
 Earlier versions of this file: `SOURCES.v5.md` (rev 5), `SOURCES.v4.md`, `SOURCES.v3.md`.
 
-**Byte sizes:** sizes marked *(rev 6, measured)* were measured by Ava on the box (fonttools) for the rev 6 brief. Sizes marked *(v4 listing)* are the upstream sizes recorded in `SOURCES.v4.md`. This session had no shell, so nothing was re-measured or byte-compared here. **No network was used in rev 6.** Licence statements rest on the licence files in this folder.
+## Main site font system (`mariyaholic-98`, rev 8)
 
-## Every file in fonts/
+| File | Family | Source | Licence | Bytes | Used by |
+|---|---|---|---|---|---|
+| `ShipporiMincho-SemiBold.subset.woff2` | Shippori Mincho 600, **subset**: `U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2190-2199, U+2212, U+25C6, U+26A0, U+2661` | Subsetted with `pyftsubset` from `google/fonts` `ofl/shipporimincho/ShipporiMincho-SemiBold.ttf` | SIL OFL 1.1 (`ShipporiMincho-OFL.txt`); no RFN. Change notice: "subset of Shippori Mincho" | 32,696 | `--f-display`: headings (`h1`–`h3`), `.project-name`, `.number-plate`, `.fact strong` |
+| `ShipporiMincho-OFL.txt` | licence text | `google/fonts` `ofl/shipporimincho/OFL.txt` | SIL OFL 1.1 | 4,399 | keep beside the fonts |
+| `MonaspaceRadon-Var.woff2` | Monaspace Radon, variable wght 200–800 (used upright, `font-style: normal`) | Unmodified upstream variable webfont from `githubnext/monaspace` release `v1.400` (`monaspace-webfont-variable-v1.400.zip`) | SIL OFL 1.1 (`Monaspace-OFL.txt`); RFN: "Monaspace", "Radon" (kept unmodified) | 796,308 | `--f-voice`: `em` accents inside headings |
+| `MPLUS2.subset.woff2` | M PLUS 2, variable wght 100–900, **subset**: `U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2190-2199, U+2212, U+2264-2265, U+25C6, U+26A0, U+2661, U+300C-300D, U+98A8` | Subsetted with `pyftsubset` from `google/fonts` `ofl/mplus2/MPLUS2[wght].ttf` | SIL OFL 1.1 (`MPLUS2-OFL.txt`); no RFN. Change notice: "subset of M PLUS 2" | 33,560 | `--f-body`: body copy |
+| `MPLUS2-OFL.txt` | licence text | `google/fonts` `ofl/mplus2/OFL.txt` | SIL OFL 1.1 | 4,387 | keep beside the fonts |
+| `MonaspaceKrypton-Var.woff2` | Monaspace Krypton, variable wght 200–800 (`0.62em` advance width; complete Basic Latin, Greek `α–κ`, Box Drawing `U+2500-257F`, Block Elements `U+2580-259F`) | Unmodified upstream variable webfont from `githubnext/monaspace` release `v1.400` (`monaspace-webfont-variable-v1.400.zip`) | SIL OFL 1.1 (`Monaspace-OFL.txt`); RFN: "Monaspace", "Krypton" (kept unmodified) | 445,408 | `--f-ui` & `--f-mono`: header, window title bars, tables, buttons, ASCII star charts & ticker |
+| `Monaspace-OFL.txt` | licence text | `githubnext/monaspace` `LICENSE` | SIL OFL 1.1 | 4,479 | keep beside the fonts |
+
+### Rev 8 subset commands (`fonttools`)
+```
+pyftsubset ShipporiMincho-SemiBold.ttf \
+  --unicodes="U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026,U+2190-2199,U+2212,U+25C6,U+26A0,U+2661" \
+  --flavor=woff2 --layout-features="*" \
+  --output-file=ShipporiMincho-SemiBold.subset.woff2
+
+pyftsubset MPLUS2-wght.ttf \
+  --unicodes="U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026,U+2190-2199,U+2212,U+2264-2265,U+25C6,U+26A0,U+2661,U+300C-300D,U+98A8" \
+  --flavor=woff2 --layout-features="*" \
+  --output-file=MPLUS2.subset.woff2
+```
+
+## Legacy and specialized font files kept in `fonts/` (`studies/`, `cygnus-live.html`, rev 6)
+
+`studies/*.html` still reference `DepartureMono-Regular.woff2` and `JetBrainsMono-ascii.subset.woff2`; `cygnus-live.html` uses `Strait-Regular*.woff2`, `Dosis-ExtraLight*.woff2`, and `MeasureSymbols-Regular.woff2` via `css/cygnus-live-font.css`.
+
+**Byte sizes:** sizes marked *(rev 6, measured)* were measured by Ava on the box (fonttools) for the rev 6 brief. Sizes marked *(v4 listing)* are the upstream sizes recorded in `SOURCES.v4.md`. Licence statements rest on the licence files in this folder.
 
 | File | Family | Source | Licence | Bytes | Used by |
 |---|---|---|---|---|---|
