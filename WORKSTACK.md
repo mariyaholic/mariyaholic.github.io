@@ -2,16 +2,16 @@
 
 ## Open
 
+- Owner review of `docs/natural-site-copy` (copy cleanup, removed deprecated pages, Aria WIP banner, placement prices, new self-hosted font system, real GitHub/X/Ko-fi links on `about.html` and `index.html`, and `#w-cygnus` compact strip overflow fix).
 - Mirror `cygnus-live-analytics.js` T2 triage v4 disposition labels (`t2_archival_ceiling` -> `Archival ceiling`, `t2_held_inconclusive` -> `Held inconclusive`) on `feat/t2-triage-v4-analytics` (base `main`).
-- Owner review of `docs/site-copy-rewrite` (plain-prose copy pass across all 17 main-site HTML pages).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
-From→To: gemini.tower → gemini.review   model: gemini-pro
-Done: Mirrored `src/cygnus/publish/static/cygnus-live-analytics.js` from `ad_astra` (`feat/t2-triage-v4-onhold`) to `js/cygnus-live-analytics.js` so `t2_archival_ceiling` maps to `Archival ceiling` and `t2_held_inconclusive` maps to `Held inconclusive`.
-Next: Review and merge the PR into `main` so GitHub Pages updates `cygnus-live.html` analytics.
-Files: js/cygnus-live-analytics.js, WORKSTACK.md
-Verify: `node --check js/cygnus-live-analytics.js`, `git diff --check`, `uika session check`, `uika encore lint LEARNINGS.md`; no new SIM incident
+From→To: gemini.impl → gemini.review   model: gemini
+Done: Updated main-site copy, removed persona/emberkind/colophon, added Aria WIP construction overlay and Argonaut Oak placement prices, swapped the font system to Shippori Mincho 600 + Monaspace Radon (upright) + M PLUS 2 + Monaspace Krypton v1.400 (0.62em), added GitHub, X (@ehh_ssu), and Ko-fi (fuwaaya) links to about.html and index.html, and fixed the #w-cygnus compact strip overflow in css/cygnus-live-pc98.css.
+Next: Merge docs/natural-site-copy on owner approval.
+Files: index.html, about.html, taste.html, hearth.html, arcade.html, marketplace.html, works.html, programs.html, sitemap.html, 404.html, method.html, efficiency.html, privacy.html, evidence.html, usage.html, css/site.css, css/cygnus-live-pc98.css, fonts/*, README.md, docs/, papers/, LEARNINGS.md, WORKSTACK.md (deleted persona.html, emberkind.html, colophon.html)
+Verify: uika unmask check; uika encore lint; headless Chromium checks on index.html and about.html at 1440px and 375px
 Blockers: none
 ```
 
@@ -19,10 +19,10 @@ Blockers: none
 
 - `node --check js/site.js` and `node --check js/usage.js` exited 0.
 - `uika unmask check` exited 0.
-- Internal link, asset, and `<!--ver:...-->` marker checks passed across all 17 modified HTML files.
-- Audited `docs/` (13 pages), `papers/` (2 pages), `usage.html`, and `gallery/index.html`; they already follow `docs/WRITING.md` and plain-prose rules.
-- No new SIM incident (`LEARNINGS.md` unchanged).
+- `uika encore lint` exited 0.
+- Internal link check across all HTML files passed with zero broken internal links and zero remaining references to `colophon.html`, `persona.html`, or `emberkind.html`.
+- Headless Chromium check over local HTTP on `index.html`, `works.html`, `programs.html`, `hearth.html`, and `marketplace.html`: 0 console errors, 0 page errors, 0 HTTP >= 400 responses, 0 external font requests, all 4 new font families loaded, and 0 horizontal overflow at 1440 px and 375 px.
 
 ## Scope
 
-- `docs/site-copy-rewrite` updates copy across the 17 main-site HTML pages (`index.html`, `works.html`, `programs.html`, `marketplace.html`, `hearth.html`, `emberkind.html`, `arcade.html`, `about.html`, `persona.html`, `taste.html`, `method.html`, `efficiency.html`, `privacy.html`, `evidence.html`, `colophon.html`, `sitemap.html`, `404.html`) and `WORKSTACK.md`.
+- `docs/natural-site-copy` updates the main-site pages, installs the self-hosted Shippori Mincho / Monaspace Radon / M PLUS 2 / Monaspace Krypton v1.400 font stack in `fonts/`, `css/site.css`, `css/cygnus-live-pc98.css`, and page preloads, adds `.wip-archive` construction overlay styling, removes `persona.html`, `emberkind.html`, and `colophon.html` plus dead links across `docs/` and `papers/`, and updates `LEARNINGS.md` and `WORKSTACK.md`.

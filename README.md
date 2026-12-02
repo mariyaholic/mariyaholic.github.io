@@ -6,7 +6,7 @@ It is plain static HTML, CSS and JS. There is no build step and no framework. I 
 
 Pages still marked `TODO` have slots waiting for content. I am fond of this little site, and I hope it shows.
 
-`fonts/` holds the subset web fonts with their OFL licence texts (see `fonts/SOURCES.md` and the Credits section on `colophon.html`).
+`fonts/` holds the subset web fonts with their OFL licence texts (see `fonts/SOURCES.md`).
 
 ## Editing
 
