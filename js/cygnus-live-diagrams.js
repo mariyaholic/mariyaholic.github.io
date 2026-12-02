@@ -324,6 +324,348 @@ function bindCanvasPointer(plate, well, fsm, view, {hover, select} = {}) {
   }, options);
 }
 
+const CARD_PIPELINES = new Map([
+  ['all', 'ALL'], ['t2_triage', 'T2 TRIAGE'], ['t1_recovery', 'R1 RECOVERY'], ['sweep', 'SWEEP'],
+]);
+const CARD_OUTCOMES = new Map([
+  ['T3', ['T3', 'T3']], ['T2', ['T2', 'T2']], ['T1', ['T1', 'T1']],
+  ['closed', ['Closed', 'closed']], ['T0', ['T0', 'T0']], ['incomplete', ['Incomplete', 'incomplete']],
+]);
+const TRIAGE_OUTCOMES = new Map([
+  ['promoted_t3', ['Promoted to T3', 'T3']],
+  ['t2_archival_ceiling', ['Archival ceiling', 'T2']],
+  ['t2_held_inconclusive', ['Held inconclusive', 'T1']],
+  ['closed_gap_artifact', ['Gap artifact', 'closed']],
+  ['closed_scattered_light', ['Scattered light', 'closed']],
+  ['closed_nonpositive_depth', ['Nonpositive depth', 'closed']],
+  ['other_closed', ['Other closed', 'closed']],
+  ['incomplete', ['Incomplete', 'incomplete']],
+  ['other', ['Other disposition', 'T0']],
+]);
+
+function triageOutcome(target) {
+  const key = outcome(target);
+  const disposition = target.disposition ?? target.transitions?.findLast(step => step.batch === target.batch)?.disposition;
+  if (TRIAGE_OUTCOMES.has(disposition)) return disposition;
+  if (key === 'closed') return 'other_closed';
+  if (key === 'T3') return 'promoted_t3';
+  return key === 'incomplete' ? key : 'other';
+}
+
+function tally(counts, key, amount = 1) {
+  counts.set(key, (counts.get(key) ?? 0) + amount);
+}
+
+function listenLedgerKeys(list, view, activate) {
+  list.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const from = event.target;
+    const items = Array.from(list.children);
+    const index = items.indexOf(from);
+    if (index < 0) return;
+    if (activate && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      activate(from);
+    } else if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+      const next = items[index + (event.key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return;
+      event.preventDefault();
+      next.focus({preventScroll: true});
+      next.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+    }
+  }, {signal: view.events.signal});
+}
+
+function createTargetLedger(view, onFilter) {
+  const controls = node('div', {class: 'cl-ledger-controls'});
+  const tabs = group('cl-pipeline-tabs', 'Pipeline scope');
+  const outcomeBar = group('cl-outcome-bar', 'Pipeline outcome proportions');
+  const chips = group('cl-outcome-chips', 'Filter pipeline outcomes');
+  const filters = node('div', {class: 'cl-ledger-filters'});
+  const search = node('input', {class: 'cl-ledger-search', type: 'search', placeholder: 'Search TOI, TIC, batch, disposition'});
+  const hide = button('Hide T0', () => {
+    hideT0 = !hideT0;
+    if (hideT0 && category === 'T0') category = null;
+    refilter();
+  }, {'aria-pressed': 'false', class: 'cl-ledger-hide-t0'});
+  const clearBatch = button('', () => pickBatch(null), {class: 'cl-ledger-clear-batch', hidden: ''});
+  const deck = node('div', {class: 'cl-ledger-deck'});
+  const rail = group('cl-batch-rail', 'Batch rail');
+  const allBatches = button('ALL BATCHES', () => pickBatch(null), {class: 'cl-rail-batch cl-rail-all'});
+  const ledger = node('div', {class: 'cl-target-ledger'});
+  const toolbar = node('div', {class: 'cl-ledger-toolbar'});
+  const status = node('p', {class: 'cl-ledger-status', role: 'status'});
+  const sort = node('select', {class: 'cl-ledger-sort', 'aria-label': 'Sort target ledger'});
+  const scroller = node('div', {class: 'cl-ledger-scroll'});
+  const table = node('table', {class: 'cl-ledger-table', role: 'grid', 'aria-readonly': 'true', 'aria-label': 'Target ledger'});
+  const headings = append(append(table, 'thead'), 'tr');
+  for (const label of ['TOI', 'TIC', 'Batch', 'Disposition', 'Depth (ppm)', 'Tmag']) append(headings, 'th', {scope: 'col'}, label);
+  const body = append(table, 'tbody');
+  const empty = node('p', {class: 'cl-ledger-empty'}, 'No target records match these filters. The matrix includes batch counts.');
+  const rowTargets = new WeakMap();
+  const tierPriority = [...CARD_OUTCOMES.keys()];
+  let pipeline = 'all';
+  let batch = null;
+  let lastEngineBatch;
+  let restrictMatrixToBatch = false;
+  let category = null;
+  let query = '';
+  let hideT0 = false;
+  let sortBy = 'priority';
+  let sourceColumns, scope, visible, tierKey, pinnedKey;
+  let rowTabStop;
+
+  function refilter() {
+    visible = null;
+    onFilter();
+  }
+
+  const pipelineButtons = buttons(tabs, [...CARD_PIPELINES.keys()], key => {
+    if (key === pipeline) return;
+    pipeline = key;
+    category = scope = null;
+    pickBatch(null);
+  }, {label: key => CARD_PIPELINES.get(key), attrs: key => ({'data-pipeline': key})});
+
+  function pickBatch(cycle) {
+    batch = cycle;
+    restrictMatrixToBatch = cycle !== null;
+    if (cycle !== null || batchId(view.state.activeBatch) != null) view.selectBatch(cycle, false);
+    refilter();
+  }
+
+  function pickCategory(key) {
+    category = category === key ? null : key;
+    if (category === 'T0') hideT0 = false;
+    refilter();
+  }
+
+  search.addEventListener('input', () => {
+    query = search.value.toLowerCase().trim();
+    refilter();
+  });
+  const comparators = {
+    priority: (a, b) => tierPriority.indexOf(outcome(a)) - tierPriority.indexOf(outcome(b)),
+    depth: (a, b) => (b.depth_ppm ?? -Infinity) - (a.depth_ppm ?? -Infinity),
+    tmag: (a, b) => (a.tmag ?? Infinity) - (b.tmag ?? Infinity),
+    toi: (a, b) => CYCLE_ORDER.compare(targetName(a), targetName(b)),
+    tic: (a, b) => CYCLE_ORDER.compare(a.tic ?? '', b.tic ?? ''),
+    batch: (a, b) => scope.get(b.batch).index - scope.get(a.batch).index,
+    disposition: (a, b) => CYCLE_ORDER.compare(a.disposition ?? outcome(a), b.disposition ?? outcome(b)),
+  };
+  for (const [key, label] of Object.entries({
+    priority: 'Priority', depth: 'Depth ↓', tmag: 'Tmag ↑', toi: 'TOI', tic: 'TIC', batch: 'Newest batch',
+    disposition: 'Disposition',
+  })) append(sort, 'option', {value: key}, label);
+  sort.addEventListener('change', () => {
+    if (!Object.hasOwn(comparators, sort.value)) return;
+    sortBy = sort.value;
+    refilter();
+  });
+  filters.append(search, hide, clearBatch);
+  controls.append(tabs, outcomeBar, chips, filters);
+  scroller.append(table, empty);
+  toolbar.append(status, sort);
+  ledger.append(toolbar, scroller);
+  deck.append(rail, ledger);
+  listenLedgerKeys(rail, view);
+  listenLedgerKeys(body, view, row => view.pin(rowTargets.get(row)));
+
+  function updateScope(model) {
+    let entries = model.columns.map((entry, index) => ({entry, index}));
+    if (pipeline !== 'all') {
+      const filtered = entries.filter(({entry}) => batchLaneKind(entry.cycle) === pipeline);
+      const excludesBatch = batch && batchLaneKind(batch) !== pipeline &&
+        entries.some(({entry}) => entry.cycle === batch);
+      if (entries.length && (!filtered.length || excludesBatch)) pipeline = 'all';
+      else entries = filtered;
+    }
+    const definitions = pipeline === 't2_triage' ? TRIAGE_OUTCOMES : CARD_OUTCOMES;
+    const identify = pipeline === 't2_triage' ? triageOutcome : outcome;
+    const allTiers = view.allTiersVisible();
+    const counts = new Map();
+    scope = new Map();
+    for (const {entry, index} of entries) {
+      const {text, shard} = formatBatchHeader(entry.cycle, index);
+      const tag = shard === 'triage' ? text.replace(/^TR0?/, 'T') : text;
+      const totals = new Map();
+      for (const target of entry.targets) {
+        if (target.summary || (!allTiers && !view.isCardTierVisible(target))) continue;
+        tally(totals, outcome(target));
+        tally(counts, identify(target));
+      }
+      for (const [tier, missing] of Object.entries(entry.summaryCounts ?? {})) {
+        if (!allTiers && !view.isCardTierVisible({tier})) continue;
+        tally(totals, tier, missing);
+        tally(counts, identify({tier}), missing);
+      }
+      scope.set(entry.cycle, {entry, index, tag, shard, totals});
+    }
+    if (!counts.has(category)) category = null;
+    const segments = [...definitions].filter(([key]) => counts.has(key));
+    const sum = [...counts.values()].reduce((total, count) => total + count, 0);
+    const makeFilter = () => button('', event => pickCategory(event.currentTarget.dataset.key));
+    for (const container of [outcomeBar, chips]) {
+      const isBar = container === outcomeBar;
+      keyed(container, segments, ([key]) => key, makeFilter, (control, [key, [label, tier]]) => {
+        const count = counts.get(key);
+        const percentage = (100 * count / sum).toFixed(1);
+        control.className = `cl-outcome-${isBar ? 'segment' : 'chip'}`;
+        control.dataset.outcome = tier;
+        control.title = `${label} · ${COUNT_FORMAT.format(count)} · ${percentage}%`;
+        control.setAttribute('aria-label', control.title);
+        control.textContent = isBar ? '' : `${label} ${COUNT_FORMAT.format(count)}`;
+        if (isBar) control.style.setProperty('--cl-share', count);
+      });
+    }
+    outcomeBar.hidden = chips.hidden = !segments.length;
+    keyed(rail, [null, ...[...scope.values()].reverse()], item => item?.entry.cycle ?? '',
+      item => item ? button('', event => pickBatch(event.currentTarget.dataset.key), {class: 'cl-rail-batch'}) : allBatches,
+      (control, item) => {
+        if (!item) return;
+        const {entry, tag, shard, totals} = item;
+        const summary = [...CARD_OUTCOMES].map(([tier, [label]]) => `${label} ${totals.get(tier) ?? 0}`).join(' · ');
+        control.title = `${entry.cycle} · ${summary}`;
+        control.setAttribute('aria-label', `${tag} · ${control.title}`);
+        const line = node('span', {class: 'cl-rail-line', 'aria-hidden': 'true'});
+        line.append(node('span', {class: 'cl-batch-tag', 'data-shard': shard}, tag));
+        for (const [glyph, tier, count] of [
+          ['◈', 'T3', totals.get('T3') ?? 0],
+          ['◆', 'T2', (totals.get('T2') ?? 0) + (totals.get('T1') ?? 0)],
+          ['×', 'closed', totals.get('closed') ?? 0],
+        ]) line.append(node('span', {class: 'cl-glyph', 'data-outcome': tier}, glyph + COUNT_FORMAT.format(count)));
+        const bar = node('span', {class: 'cl-rail-bar', 'aria-hidden': 'true'});
+        for (const [tier, count] of totals) {
+          const segment = append(bar, 'span', {'data-outcome': tier});
+          segment.style.setProperty('--cl-share', count);
+        }
+        control.replaceChildren(line, bar);
+      });
+  }
+
+  function makeRow() {
+    const row = node('tr', {class: 'cl-ledger-row', tabindex: '-1'});
+    for (let index = 0; index < 6; index += 1) append(row, 'td');
+    row.children[4].className = 'cl-ledger-depth';
+    append(row.children[4], 'span');
+    append(row.children[4], 'span', {class: 'cl-depth-track', 'aria-hidden': 'true'});
+    row.addEventListener('click', () => {
+      row.focus({preventScroll: true});
+      view.pin(rowTargets.get(row));
+    });
+    row.addEventListener('focus', () => setRowTabStop(row));
+    view.bindPreview(row, () => rowTargets.get(row));
+    return row;
+  }
+
+  function setRowTabStop(row) {
+    rowTabStop?.setAttribute('tabindex', '-1');
+    row?.setAttribute('tabindex', '0');
+    rowTabStop = row;
+  }
+
+  function update(model) {
+    const engineBatch = batchId(view.state.activeBatch);
+    if (engineBatch !== lastEngineBatch) {
+      // Matrix navigation keeps the other columns in place. The batch rail can narrow the grid.
+      restrictMatrixToBatch &&= batch === engineBatch;
+      lastEngineBatch = batch = engineBatch;
+      visible = null;
+      if (batch && pipeline !== 'all' && batchLaneKind(batch) !== pipeline) scope = null;
+    }
+    const nextTierKey = [...view.tierFilter].join('/');
+    if (sourceColumns !== model.columns || !scope || tierKey !== nextTierKey) {
+      sourceColumns = model.columns;
+      tierKey = nextTierKey;
+      updateScope(model);
+      visible = null;
+    }
+    if (!visible) {
+      const selectedBatch = scope.has(batch) ? batch : null;
+      const allTiers = view.allTiersVisible();
+      const identify = pipeline === 't2_triage' ? triageOutcome : outcome;
+      const terms = query ? query.split(/\s+/) : [];
+      const rows = [];
+      visible = [];
+      for (const [cycle, {entry, index, tag}] of scope) {
+        const targets = entry.targets.filter(target => {
+          if ((!allTiers && !view.isCardTierVisible(target)) || (hideT0 && outcome(target) === 'T0') ||
+              (category && identify(target) !== category)) return false;
+          if (!terms.length) return true;
+          const tic = target.tic == null ? '' : `TIC ${target.tic}`;
+          const haystack = [targetName(target), target.slug, tic, tag, cycle,
+            target.disposition, outcome(target)].join(' ').toLowerCase();
+          return terms.every(term => haystack.includes(term));
+        });
+        if ((!restrictMatrixToBatch || !selectedBatch || cycle === selectedBatch) &&
+            (targets.length || cycle === selectedBatch || (!query && !category && !hideT0))) {
+          visible.push({...entry, index, targets});
+        }
+        if (!selectedBatch || cycle === selectedBatch) {
+          for (const target of targets) if (!target.summary) rows.push(target);
+        }
+      }
+      rows.sort((a, b) => comparators[sortBy](a, b) || comparators.batch(a, b) || comparators.toi(a, b));
+      const maxDepth = rows.reduce((max, row) => Math.max(max, row.depth_ppm ?? 0), 0);
+      const focusedRow = document.activeElement?.parentNode === body ? document.activeElement : null;
+      keyed(body, rows, cellKey, makeRow, (row, target) => {
+        const {tag, shard} = scope.get(target.batch);
+        const key = outcome(target);
+        rowTargets.set(row, target);
+        row.dataset.outcome = key;
+        const [name, tic, batchCell, disposition, depth, tmag] = row.children;
+        name.title = name.textContent = targetName(target);
+        tic.textContent = target.tic ?? '—';
+        batchCell.textContent = tag;
+        batchCell.title = target.batch;
+        batchCell.dataset.shard = shard;
+        disposition.title = disposition.textContent = target.disposition ?? key;
+        depth.firstElementChild.textContent = formatPpm(target.depth_ppm) ?? '—';
+        const fraction = maxDepth > 0 ? Math.max(0, target.depth_ppm ?? 0) / maxDepth : 0;
+        depth.lastElementChild.style.setProperty('--cl-depth', `${100 * fraction}%`);
+        tmag.textContent = Number.isFinite(target.tmag) ? target.tmag.toFixed(2) : '—';
+      });
+      if (rowTabStop?.parentNode !== body) setRowTabStop(body.firstElementChild);
+      if (focusedRow?.parentNode === body && document.activeElement !== focusedRow) focusedRow.focus({preventScroll: true});
+      const label = selectedBatch ? scope.get(selectedBatch).tag : pipeline === 'all' ? 'All pipelines' : CARD_PIPELINES.get(pipeline);
+      const message = `${COUNT_FORMAT.format(rows.length)} ${rows.length === 1 ? 'target' : 'targets'} · ${label}`;
+      if (status.textContent !== message) status.textContent = message;
+      search.setAttribute('aria-label', `Search TOI, TIC, batch, or disposition in ${label}`);
+      clearBatch.hidden = !selectedBatch;
+      clearBatch.textContent = selectedBatch ? `${label} ×` : '';
+      clearBatch.setAttribute('aria-label', selectedBatch ? `Clear batch filter ${label}` : 'Clear batch filter');
+      empty.hidden = Boolean(rows.length);
+      pressed(hide, hideT0);
+      for (const [key, control] of pipelineButtons) pressed(control, pipeline === key);
+      for (const control of rail.children) pressed(control, (selectedBatch ?? '') === control.dataset.key);
+      for (const container of [outcomeBar, chips]) {
+        for (const control of container.children) pressed(control, category === control.dataset.key);
+      }
+      pinnedKey = undefined;
+    }
+    const selected = cellKey(view.pinned);
+    if (pinnedKey !== selected) {
+      pinnedKey = selected;
+      for (const row of body.children) {
+        row.setAttribute('aria-selected', String(row.dataset.key === selected));
+        row.className = row.dataset.key === selected ? 'cl-ledger-row is-selected' : 'cl-ledger-row';
+      }
+    }
+    return visible;
+  }
+
+  function resetFilters() {
+    pipeline = 'all';
+    scope = category = batch = null;
+    lastEngineBatch = undefined;
+    restrictMatrixToBatch = false;
+    hideT0 = false;
+    search.value = query = '';
+  }
+
+  return {controls, deck, update, resetFilters};
+}
+
 function createPunchCard(view, fullUrl) {
   const {compact} = view;
   const fsm = createPunchCardFSM();
@@ -341,8 +683,17 @@ function createPunchCard(view, fullUrl) {
   }
   legend.append(node('span', {class: 'cl-summary-key'}, 'Dashed cells show counts'));
   const modes = [];
+  let viewMode = 'ledger';
+  const ledger = compact ? null : createTargetLedger(view, () => {
+    view.clearPreview();
+    update(view.model, false);
+    view.requestPaint();
+  });
+  let viewButtons;
   if (head) {
     const tools = node('div', {class: 'cl-panel-tools'});
+    const switcher = group('cl-mode-switch cl-punch-view', 'Tabula Stellarum view');
+    viewButtons = buttons(switcher, ['ledger', 'matrix'], changeView, {label: key => key.toUpperCase()});
     const toggle = node('div', {
       class: 'cl-mode-switch cl-punch-mode', role: 'group', 'aria-label': 'Punch card target history',
     });
@@ -356,13 +707,19 @@ function createPunchCard(view, fullUrl) {
       modes.push([mode, control]);
       toggle.append(control);
     }
-    tools.append(legend, toggle);
+    tools.append(legend, switcher, toggle);
     head.append(tools);
   }
   scroll.append(grid);
   well.append(layer, scroll);
+  if (ledger) {
+    syncVisibility();
+    well.append(ledger.deck);
+    el.append(ledger.controls);
+  }
   el.append(well, preview);
   scroll.addEventListener('scroll', () => {
+    if (layer.hidden) return;
     invalidate();
     view.requestPaint();
   }, {passive: true, signal: view.events.signal});
@@ -374,6 +731,21 @@ function createPunchCard(view, fullUrl) {
   let cycle;
   let run;
   let replay;
+
+  function syncVisibility() {
+    scroll.hidden = layer.hidden = viewMode !== 'matrix';
+    ledger.deck.hidden = viewMode !== 'ledger';
+    for (const [mode, control] of viewButtons) pressed(control, mode === viewMode);
+  }
+
+  function changeView(mode) {
+    if (viewMode === mode) return;
+    viewMode = mode;
+    view.clearPreview();
+    syncVisibility();
+    update(view.model, false);
+    view.requestPaint();
+  }
 
   function invalidate() { geometry = null; }
 
@@ -510,8 +882,7 @@ function createPunchCard(view, fullUrl) {
       columns = [Array.from(grid.children)];
     } else {
       for (const [mode, control] of modes) control.setAttribute('aria-pressed', String(mode === view.cardMode));
-      const allTiers = view.allTiersVisible();
-      keyed(grid, model.columns, col => col.cycle, () => {
+      keyed(grid, ledger.update(model), col => col.cycle, () => {
         const col = node('div', {class: 'cl-punch-column'});
         const header = button('', () => {
           const cycle = col.dataset.key;
@@ -519,17 +890,16 @@ function createPunchCard(view, fullUrl) {
         }, {class: 'cl-batch-button'});
         col.append(header, node('div'));
         return col;
-      }, (col, entry, index) => {
+      }, (col, entry) => {
         const [header, cells] = col.children;
-        const fmt = formatBatchHeader(entry.cycle, index);
+        const fmt = formatBatchHeader(entry.cycle, entry.index);
         header.textContent = fmt.text;
         header.title = fmt.shard === 'triage' ? fmt.aria : entry.cycle;
         header.dataset.shard = fmt.shard;
         header.setAttribute('aria-label', fmt.aria);
         pressed(header, entry.cycle === selectedBatch);
         header.dataset.current = String(entry.cycle === activeCycle);
-        const targets = allTiers ? entry.targets : entry.targets.filter(view.isCardTierVisible);
-        keyed(cells, targets, cellKey, makeCell, (cell, target) => {
+        keyed(cells, entry.targets, cellKey, makeCell, (cell, target) => {
           updateCell(cell, target);
           if (cell.getAttribute('aria-pressed') === 'true') pinnedCell = cell;
         });
@@ -540,8 +910,11 @@ function createPunchCard(view, fullUrl) {
     else if (!empty.parentNode) scroll.append(empty);
     const selected = view.pinned;
     const id = cellKey(selected);
-    if (pinnedCell && id !== revealed) reveal(pinnedCell);
-    revealed = pinnedCell ? id : null;
+    if (!pinnedCell) revealed = null;
+    else if (!layer.hidden && id !== revealed) {
+      reveal(pinnedCell);
+      revealed = id;
+    }
   }
 
   function updatePreview(current, hoveredCell) {
@@ -583,6 +956,7 @@ function createPunchCard(view, fullUrl) {
   }
 
   function paint(colors) {
+    if (layer.hidden) return;
     if (geometry && geometry.p.dpr !== Math.min(window.devicePixelRatio || 1, 2)) geometry = null;
     if (!geometry) {
       const p = surface(layer, 2);
@@ -648,7 +1022,14 @@ function createPunchCard(view, fullUrl) {
   function resetReveal() { revealed = null; }
 
   function focusBatch(cycle) {
-    const header = Array.from(grid.children).find(column => column.dataset.key === cycle)?.firstElementChild;
+    const findHeader = () => Array.from(grid.children).find(column => column.dataset.key === cycle)?.firstElementChild;
+    changeView('matrix');
+    if (!findHeader()) {
+      ledger.resetFilters();
+      update(view.model, false);
+      view.requestPaint();
+    }
+    const header = findHeader();
     if (!header) return;
     header.focus({preventScroll: true});
     reveal(header);
@@ -954,8 +1335,9 @@ function createInspector(view) {
   const trail = node('span', {class: 'cl-target-transitions', hidden: ''});
   const source = node('p', {class: 'cl-target-source', hidden: ''});
   const summaryNote = node('p', {class: 'cl-summary-note', hidden: ''});
+  const foot = node('div', {class: 'cl-inspector-foot'});
   const caption = node('p', {class: 'cl-caption'});
-  const starModel = node('p', {class: 'cl-caption', hidden: ''});
+  const starModel = node('p', {class: 'cl-caption cl-star-model', hidden: ''});
   const measurements = node('dl', {class: 'cl-measurements'});
   const fields = ['Transit depth', 'Event time', 'Coordinates', 'Original tier', 'Disposition', 'Archive', 'Tmag', 'Period'];
   const values = readouts(measurements, 'cl-measurement', fields);
@@ -973,7 +1355,8 @@ function createInspector(view) {
   well.append(plate, summaryNote);
   titleRow.append(title, trail);
   const readout = node('div', {class: 'cl-inspector-readout'});
-  readout.append(source, titleRow, batch, measurements, caption, starModel);
+  foot.append(caption, starModel);
+  readout.append(source, titleRow, batch, measurements, foot);
   el.append(well, readout);
   bindCanvasPointer(plate, well, fsm, view);
   el.addEventListener('keydown', event => {
@@ -983,6 +1366,12 @@ function createInspector(view) {
       view.stepTarget(event.key === 'ArrowLeft' ? -1 : 1);
     }
   });
+
+  function updateFoot(label) {
+    caption.textContent = label;
+    foot.hidden = caption.hidden && starModel.hidden;
+    foot.title = [caption, starModel].filter(item => !item.hidden).map(item => item.textContent).join(' · ');
+  }
 
   function update(target, selection) {
     prev.disabled = !view.adjacentTarget(-1);
@@ -1007,23 +1396,23 @@ function createInspector(view) {
     starModel.hidden = !star;
     const modelLabel = certainty?.state === 'null' ? certainty.status :
       certainty?.showCompanion ? certainty.label : 'No companion modeled';
-    starModel.textContent = star ? `Visual star model · ${star.spectralClass}-type · ${modelLabel}` : '';
+    starModel.title = starModel.textContent = star ? `Visual star model · ${star.spectralClass}-type · ${modelLabel}` : '';
     caption.hidden = Boolean(certainty && !certainty.showCompanion);
     if (!target) {
-      caption.textContent = 'NO TARGET';
+      updateFoot('NO TARGET');
       return;
     }
     const tag = batchTag(view.model, target.batch);
-    batch.textContent = tag === target.batch ? tag : `${tag} · ${target.batch}`;
+    batch.title = batch.textContent = tag === target.batch ? tag : `${tag} · ${target.batch}`;
     const readout = {latest: 'LATEST LIVE TARGET', pinned: 'PINNED', hover: 'PREVIEW'};
-    source.textContent = selection === 'latest' ? `${readout.latest} · ${tag}` : readout[selection];
+    source.title = source.textContent = selection === 'latest' ? `${readout.latest} · ${tag}` : readout[selection];
     source.dataset.selection = selection;
     if (target.summary) {
       title.textContent = 'Batch summary';
       const key = outcome(target);
       const total = view.model.columns.find(column => column.cycle === target.batch)?.counts?.[key];
       const count = Number.isInteger(total) ? ` · ${total} in batch` : '';
-      caption.textContent = `${outcomeLabel(key)}${count}`;
+      updateFoot(`${outcomeLabel(key)}${count}`);
       summaryNote.textContent = 'This cell represents a batch outcome count. The feed provides no target ID, coordinates, or individual photometry for this entry.';
       return;
     }
@@ -1049,7 +1438,7 @@ function createInspector(view) {
         value.toLocaleString('en-US', {maximumSignificantDigits: 6}) + unit : '';
     }
     for (const dd of values) dd.title = dd.textContent;
-    caption.textContent = target.depth_ppm > 0 ? '√δ DISK MODEL' : 'POSITIVE DEPTH REQUIRED';
+    updateFoot(target.depth_ppm > 0 ? '√δ DISK MODEL' : 'POSITIVE DEPTH REQUIRED');
   }
 
   function paint(colors, target) {
@@ -1994,12 +2383,18 @@ function buildCardRoster(state, all) {
     const removed = tier => Math.min(
       superseded?.get(tier) ?? 0, Math.max(0, (batch.counts[tier] ?? 0) - (namedByTier.get(tier) ?? 0)));
     const removedTotal = SUMMARY_TIERS.reduce((sum, tier) => sum + removed(tier), 0);
-    let remainingSlots = Math.min(MAX_SUMMARY_CELLS_PER_BATCH, batchTotal - col.targets.length - removedTotal);
+    let unlistedSlots = batchTotal - col.targets.length - removedTotal;
+    let remainingSlots = Math.min(MAX_SUMMARY_CELLS_PER_BATCH, unlistedSlots);
+    col.summaryCounts = {};
     for (const tier of SUMMARY_TIERS) {
-      if (remainingSlots <= 0) break;
       const total = batch.counts[tier] ?? 0;
       const already = namedByTier.get(tier) ?? 0;
-      const missing = Math.min(remainingSlots, Math.max(0, total - already - removed(tier)));
+      const unlisted = Math.min(unlistedSlots, total - already - removed(tier));
+      if (unlisted <= 0) continue;
+      unlistedSlots -= unlisted;
+      const missing = Math.min(remainingSlots, unlisted);
+      if (missing <= 0) continue;
+      col.summaryCounts[tier] = missing;
       remainingSlots -= missing;
       for (let i = 1; i <= missing; i += 1) {
         col.targets.push({
@@ -2151,8 +2546,12 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
       });
       if (window.location.hash !== hash) window.history.replaceState(null, '', hash);
     },
-    selectBatch(batch) {
-      view.navigate(() => engine.selectBatch(batchId(view.state.activeBatch) === batch ? null : batch));
+    selectBatch(batch, toggle = true) {
+      view.navigate(() => {
+        const next = toggle && batchId(view.state.activeBatch) === batch ? null : batch;
+        if (pinned && pinned.batch !== next) clearPin();
+        engine.selectBatch(next);
+      });
     },
     adjacentTarget(delta) {
       const {selectable} = model;

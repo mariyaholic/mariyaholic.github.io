@@ -216,15 +216,19 @@ function catalogTargetRows(catalog) {
   if (!targets.some(target => target.history?.length)) return targets;
   const historical = [];
   const known = new Set(targets.map(target => attemptKey(target.batch, targetIdentity(target), target.tier)));
-  for (const target of [...targets].reverse()) {
+  const completedFirst = [...targets].reverse()
+    .sort((a, b) => Number(a.tier === 'incomplete') - Number(b.tier === 'incomplete'));
+  for (const target of completedFirst) {
     for (const row of [...(target.history ?? [])].reverse()) {
       const id = attemptKey(row.batch, targetIdentity(target), row.tier);
       if (known.has(id)) continue;
       known.add(id);
-      // History supplies batch outcomes. The current row supplies target identity and position.
+      // The current row supplies fields omitted from the batch history.
       historical.push({
         slug: target.slug, name: target.name, tic: target.tic,
         ra_deg: target.ra_deg, dec_deg: target.dec_deg, frame: target.frame, epoch: target.epoch,
+        depth_ppm: target.depth_ppm, depth_err_ppm: target.depth_err_ppm, event_bjd: target.event_bjd,
+        tmag: target.tmag, period_days: target.period_days, loc: target.loc, source_url: target.source_url,
         time_scale: target.time_scale, ...row,
       });
     }
@@ -255,7 +259,26 @@ function reduceTargets(targets, batchTimes) {
   }
   return Array.from(groups.values(), (entries) => {
     entries.sort((a, b) => compareBatchRank(a.target.batch, b.target.batch) || a.index - b.index);
-    const winner = (entries.findLast(({ target }) => target.tier !== 'incomplete') ?? entries.at(-1)).target;
+    const completed = entries.filter(({ target }) => target.tier !== 'incomplete');
+    const winner = { ...(completed.at(-1) ?? entries.at(-1)).target };
+    const earlier = completed.slice(0, -1).reverse().map(({ target }) => target);
+    let depthSource = null;
+    if (winner.depth_ppm == null) {
+      depthSource = earlier.find(target => target.depth_ppm != null) ?? null;
+      if (depthSource) {
+        winner.depth_ppm = depthSource.depth_ppm;
+        winner.depth_err_ppm = depthSource.depth_err_ppm;
+        winner.event_bjd = depthSource.event_bjd;
+      }
+    }
+    const backfill = depthSource
+      ? ['tmag', 'period_days', 'loc', 'source_url']
+      : ['event_bjd', 'tmag', 'period_days', 'loc', 'source_url'];
+    for (const field of backfill) {
+      if (winner[field] != null) continue;
+      const previous = earlier.find(target => target[field] != null);
+      if (previous) winner[field] = previous[field];
+    }
     const events = new Map();
     const batches = new Set();
     let previousTier = null;
@@ -294,7 +317,7 @@ function reduceTargets(targets, batchTimes) {
         (event.disposition !== other.disposition || event.utc !== other.utc))),
       event => event.batch, event => event.utc ?? batchTimes.get(event.batch),
     );
-    const first = (entries.find(({ target }) => target.tier !== 'incomplete') ?? entries[0]).target;
+    const first = (completed[0] ?? entries[0]).target;
     const initialTier = first.prior_tier ?? (first.transitions?.length ? null :
       batchOriginTier(batchLaneKind(first.batch)) ?? first.tier);
     const tierHistory = [
