@@ -16,7 +16,7 @@
   --cl-t3: var(--c11, #f08868);
   --cl-closed: var(--c10, #c8455a);
   --cl-inc: var(--c14, #4f9488);
-  --cl-font: "JetBrains Mono", "Departure Mono", ui-monospace, monospace;
+  --cl-font: var(--f-mono, "Monaspace Krypton", ui-monospace, monospace);
 }
 
 /* Lock exact strip height before site.js pin() measures #w-cygnus on desktop (>= 1200px) so async history load never shifts or overlaps #w-progs. */

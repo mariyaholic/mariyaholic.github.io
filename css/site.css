@@ -1,10 +1,10 @@
-/* site.css (rev 8, "mariyaholic-98"). A PC-98 era desktop: one 16-colour palette, ordered dither, bitmap type.
+/* site.css (rev 8, "mariyaholic-98"). A PC-98 era desktop: one 16-colour palette, ordered dither, Shippori Mincho, M PLUS 2, and Monaspace type.
    Every top-level <section> is a window (.win[data-win], title bar drawn from the attribute); the header is the
    menu bar, the footer the status bar. One view only: the palette is the theme. All fonts local. */
-@font-face{font-family:"Departure Mono";src:url("../fonts/DepartureMono-Regular.woff2") format("woff2"),url("../fonts/DepartureMono-Regular.otf") format("opentype");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"JetBrains Mono";src:url("../fonts/JetBrainsMono-ascii.subset.woff2") format("woff2"),url("../fonts/JetBrainsMono-VariableFont_wght.ttf") format("truetype");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0020-007E,U+00A0,U+00B0,U+00B7,U+00D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2026,U+2190-2199,U+2212,U+2264-2265,U+2500-259F}
-/* Greek star names (α Deneb, β Albireo) in the charts: full file, Greek block only. */
-@font-face{font-family:"JetBrains Mono";src:url("../fonts/JetBrainsMono-VariableFont_wght.ttf") format("truetype");font-weight:100 800;font-style:normal;font-display:swap;unicode-range:U+0370-03FF}
+@font-face{font-family:"Shippori Mincho";src:url("../fonts/ShipporiMincho-SemiBold.subset.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Monaspace Radon";src:url("../fonts/MonaspaceRadon-Var.woff2") format("woff2");font-weight:200 800;font-style:normal;font-display:swap}
+@font-face{font-family:"M PLUS 2";src:url("../fonts/MPLUS2.subset.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Monaspace Krypton";src:url("../fonts/MonaspaceKrypton-Var.woff2") format("woff2");font-weight:200 800;font-style:normal;font-display:swap}
 
 /* ---------- palette: 16 colours, nothing else ---------- */
 :root{
@@ -15,16 +15,17 @@
   --paper:var(--c1);--well:var(--c0);--well-2:var(--c2);--ink:var(--c6);--muted:var(--c5);--faint:var(--c4);
   --accent:var(--c11);--accent-2:var(--c10);--rule:var(--c3);--stroke:var(--c5);--link:var(--c12);
   --focus:var(--c12);--shadow:none;
-  --f-display:"Departure Mono","JetBrains Mono",ui-monospace,monospace;
-  --f-voice:var(--f-display);--f-body:var(--f-display);--f-ui:var(--f-display);
-  --f-mono:"JetBrains Mono","Departure Mono",ui-monospace,monospace;
-  --voice-style:normal;--voice-weight:400;--voice-size:1em;--voice-track:0;
-  --display-weight:400;--display-track:0;--display-case:none;--plate-track:0;--ch-k:1.25;
-  --quote-font:var(--f-display);--quote-size:22px;--quote-track:0;--quote-lh:1.4;--pullout:22px;
-  /* Departure Mono is drawn on an 11px grid: display sizes are multiples of 11 */
-  --h1:44px;--h1-feature:44px;--h1-track:0;--h1-lh:1.1;
-  --h2:33px;--h2-lg:33px;--h3s:.88;--num-sm:16px;--wordmark:15px;--tape:15px;
-  --ui-xs:12px;--ui-sm:13px;--ui-md:14px;--ui-lg:15px;--label-track:.08em;--body-lh:1.6;
+  --f-display:"Shippori Mincho",Georgia,serif;
+  --f-voice:"Monaspace Radon","Monaspace Krypton",ui-monospace,monospace;
+  --f-body:"M PLUS 2",system-ui,sans-serif;
+  --f-ui:"Monaspace Krypton",ui-monospace,monospace;
+  --f-mono:"Monaspace Krypton",ui-monospace,monospace;
+  --voice-style:normal;--voice-weight:400;--voice-size:.92em;--voice-track:0;
+  --display-weight:600;--display-track:0;--display-case:none;--plate-track:0;--ch-k:1.15;
+  --quote-font:var(--f-display);--quote-size:24px;--quote-track:0;--quote-lh:1.45;--pullout:22px;
+  --h1:42px;--h1-feature:44px;--h1-track:0;--h1-lh:1.12;
+  --h2:32px;--h2-lg:32px;--h3s:.92;--num-sm:16px;--wordmark:14px;--tape:14px;
+  --ui-xs:12px;--ui-sm:13px;--ui-md:13.5px;--ui-lg:15px;--label-track:.06em;--body-lh:1.62;
   --bar-h:30px;
 }
 
@@ -32,7 +33,7 @@
 *{box-sizing:border-box}
 html{background:var(--c1);scroll-behavior:smooth;scrollbar-gutter:stable;-webkit-text-size-adjust:100%;scroll-padding-top:56px}
 /* the desktop: a 2x2 checker of two indigos, the PC-98 50% dither */
-body{margin:0;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/4px 4px var(--c1);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:var(--body-lh);overflow-x:hidden;-webkit-font-smoothing:none}
+body{margin:0;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/4px 4px var(--c1);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:var(--body-lh);overflow-x:hidden}
 a{color:inherit;text-decoration:none;touch-action:manipulation}
 a:hover{color:var(--c7);background:var(--c9)}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
@@ -254,12 +255,12 @@ section,[id]{scroll-margin-top:56px}
 .trace-status{color:var(--muted);font:var(--ui-sm)/1.45 var(--f-ui);margin-top:12px}
 .section>*+:is(.trace-figure,.ascii-panel,.credits){margin-top:48px}
 
-/* ---------- ASCII: JetBrains Mono only, drawn on the star-chart grid ----------
+/* ---------- ASCII: Monaspace Krypton (0.62em), drawn on the star-chart grid ----------
    No tracking, ligatures or kerning. Every <pre> is aria-hidden and sets --cols (its widest line);
    the font shrinks with its container so a drawing never clips or scrolls. */
 .ascii-panel{background:var(--well);padding:28px;min-width:0}
 .ascii-art{container:ascii / inline-size;min-width:0;margin:0}
-.ascii{margin:0;font-family:var(--f-mono);font-size:min(13px,calc(100cqi / var(--cols,72) / .6));line-height:1.25;letter-spacing:0;word-spacing:0;white-space:pre;overflow:hidden;color:var(--faint);text-transform:none;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;font-kerning:none;text-rendering:optimizeSpeed}
+.ascii{margin:0;font-family:var(--f-mono);font-size:min(13px,calc(100cqi / var(--cols,72) / .62));line-height:1.25;letter-spacing:0;word-spacing:0;white-space:pre;overflow:hidden;color:var(--faint);text-transform:none;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;font-kerning:none;text-rendering:optimizeSpeed}
 .ascii .lit{color:var(--accent)}
 .ascii .lbl{color:var(--muted)}
 .ascii-art figcaption{margin-top:12px;font:italic 15px/1.5 var(--f-body);color:var(--muted)}
@@ -502,7 +503,7 @@ h1 em,h2 em,h3 em,.project-name em{color:var(--c11)}
 .ascii .up{color:var(--c15)}.ascii .dn{color:var(--c11)}
 .ascii .blink{animation:blink 1s steps(1) infinite}
 .screen{background:var(--c0);padding:12px 14px;margin:0}
-.screen .ascii{font-size:min(15px,calc((100cqi - 1px) / var(--cols) / .6));line-height:1.2}
+.screen .ascii{font-size:min(15px,calc((100cqi - 1px) / var(--cols) / .62));line-height:1.2}
 .screen figcaption{margin-top:10px}
 .ascii-art--hdr.screen{max-width:44rem;margin-bottom:40px}
 .manifest--after{margin-top:40px}
@@ -531,7 +532,7 @@ h1 em,h2 em,h3 em,.project-name em{color:var(--c11)}
 .ico.app{background:var(--c3)}.ico.app::after{content:"";position:absolute;inset:7px 12px;background:var(--c12);box-shadow:0 0 0 3px var(--c10)}
 .ico.cart{background:var(--c14)}.ico.cart::after{content:"$";position:absolute;inset:0;display:grid;place-items:center;color:var(--c0);font-size:20px}
 .ico.art{background:var(--c7)}.ico.art::before{content:"";position:absolute;inset:4px 5px;background:var(--c12);border:2px solid var(--c0)}.ico.art::after{content:"";position:absolute;left:9px;top:9px;width:9px;height:9px;background:var(--c14)}
-.readme h1{font-size:33px;line-height:1.15}
+.readme h1{font-size:36px;line-height:1.15}
 .readme p{margin-top:10px}
 .files{list-style:none;padding:0;display:grid;gap:2px}
 .files a{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;padding:4px;color:var(--c6)}
@@ -620,7 +621,7 @@ h1 em,h2 em,h3 em,.project-name em{color:var(--c11)}
   .site-header{flex-wrap:wrap;gap:4px 16px;padding:6px 12px}
   .site-header .path{display:none}
   .site-nav{gap:4px 16px}
-  .readme h1{font-size:22px}
+  .readme h1{font-size:26px}
   .desk{padding:16px 12px 0}
   .desk .win{margin:0 0 22px}
 }
