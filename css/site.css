@@ -591,6 +591,24 @@ h1 em,h2 em,h3 em,.project-name em{color:var(--c11)}
 }
 @media (prefers-reduced-motion:reduce){.prompt::after{animation:none}}
 
+/* ---------- archived / work-in-progress construction sign ---------- */
+.win.wip-archive{position:relative;overflow:hidden}
+.wip-archive .feature-grid{opacity:.42;filter:grayscale(.35)}
+.wip-overlay{position:absolute;inset:var(--bar-h) 0 0;z-index:4;display:grid;place-content:center;gap:14px;pointer-events:none;background:repeating-linear-gradient(-45deg,rgba(18,12,36,.35) 0 18px,rgba(0,0,0,.55) 18px 36px)}
+.wip-tape{position:relative;width:130%;margin-left:-15%;padding:9px 0;background:repeating-linear-gradient(-45deg,var(--c12) 0 22px,var(--c0) 22px 44px);border-block:3px solid var(--c0);box-shadow:0 4px 0 var(--c0);transform:rotate(-4deg);overflow:hidden}
+.wip-tape--alt{transform:rotate(3deg)}
+.wip-tape-track{display:inline-flex;gap:32px;white-space:nowrap;padding-inline:16px;background:var(--c0);color:var(--c12);font:700 15px/1.3 var(--f-ui);letter-spacing:.14em;text-transform:uppercase;border-block:2px solid var(--c12)}
+.wip-sign{justify-self:center;z-index:2;padding:14px 22px;background:var(--c12);color:var(--c0);border:3px solid var(--c0);box-shadow:5px 5px 0 var(--c0);text-align:center;font:700 18px/1.25 var(--f-display);letter-spacing:.1em;text-transform:uppercase}
+.wip-sign small{display:block;margin-top:4px;font:var(--ui-xs)/1.3 var(--f-ui);letter-spacing:.08em}
+@keyframes wip-march{from{transform:translateX(0)}to{transform:translateX(-25%)}}
+@keyframes wip-flash{0%,49%{background:var(--c12);color:var(--c0)}50%,100%{background:var(--c11);color:var(--c0)}}
+[data-motion="on"] .wip-tape-track{animation:wip-march 10s steps(24) infinite}
+[data-motion="on"] .wip-tape--alt .wip-tape-track{animation-direction:reverse}
+[data-motion="on"] .wip-sign{animation:wip-flash 1.4s steps(2) infinite}
+@media (prefers-reduced-motion:reduce){
+  .wip-tape-track,.wip-sign{animation:none!important}
+}
+
 /* ---------- small screens ---------- */
 @media (max-width:1199px){.desk .win{margin-bottom:24px}.desk .win{width:auto!important;left:auto!important;top:auto!important}}
 @media (max-width:767px){
