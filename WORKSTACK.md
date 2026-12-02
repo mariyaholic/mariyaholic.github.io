@@ -2,17 +2,17 @@
 
 ## Open
 
-- Owner review of `docs/natural-site-copy` (copy cleanup, removed deprecated pages, Aria WIP banner, placement prices, and new self-hosted font system: Shippori Mincho 600, Monaspace Radon upright, M PLUS 2, Monaspace Krypton v1.400).
+- Owner review of `docs/natural-site-copy` (copy cleanup, removed deprecated pages, Aria WIP banner, placement prices, new self-hosted font system, real GitHub/X/Ko-fi links on `about.html` and `index.html`, and `#w-cygnus` compact strip overflow fix).
 - Mirror `cygnus-live-analytics.js` T2 triage v4 disposition labels (`t2_archival_ceiling` -> `Archival ceiling`, `t2_held_inconclusive` -> `Held inconclusive`) on `feat/t2-triage-v4-analytics` (base `main`).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.impl → gemini.review   model: gemini
-Done: Updated main-site copy, removed persona/emberkind/colophon, added Aria WIP construction overlay and Argonaut Oak placement prices, swapped the font system to Shippori Mincho 600 + Monaspace Radon (upright) + M PLUS 2 + Monaspace Krypton v1.400 (0.62em), updated preloads and fonts/SOURCES.md, and verified live pages in headless Chromium.
-Next: Supply Twitter/X and Ko-fi URLs for about.html (or merge docs/natural-site-copy as-is).
+Done: Updated main-site copy, removed persona/emberkind/colophon, added Aria WIP construction overlay and Argonaut Oak placement prices, swapped the font system to Shippori Mincho 600 + Monaspace Radon (upright) + M PLUS 2 + Monaspace Krypton v1.400 (0.62em), added GitHub, X (@ehh_ssu), and Ko-fi (fuwaaya) links to about.html and index.html, and fixed the #w-cygnus compact strip overflow in css/cygnus-live-pc98.css.
+Next: Merge docs/natural-site-copy on owner approval.
 Files: index.html, about.html, taste.html, hearth.html, arcade.html, marketplace.html, works.html, programs.html, sitemap.html, 404.html, method.html, efficiency.html, privacy.html, evidence.html, usage.html, css/site.css, css/cygnus-live-pc98.css, fonts/*, README.md, docs/, papers/, LEARNINGS.md, WORKSTACK.md (deleted persona.html, emberkind.html, colophon.html)
-Verify: node --check js/site.js; node --check js/usage.js; uika unmask check; uika encore lint; HTML link check; headless Chromium render + font load + 0 overflow checks
-Blockers: Pending optional Twitter/X and Ko-fi URLs for about.html
+Verify: uika unmask check; uika encore lint; headless Chromium checks on index.html and about.html at 1440px and 375px
+Blockers: none
 ```
 
 ## Verification
