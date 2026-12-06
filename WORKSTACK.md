@@ -1,5 +1,14 @@
 # Workstack
 
+## Live Viewer Opens on T1 to T3 (mirror)
+
+From→To: claude.impl → claude.review
+Done: Mirrored ad_astra's live viewer: the page opens with T0 and closed targets hidden (ALL restores them), and the `closed_below_detection_floor` label and colour. The cygnus-sky.pages.dev methods and candidates links are kept. No new SIM incident.
+Next: none.
+Files: `js/cygnus-live-diagrams.js`, `js/cygnus-live-analytics.js`, `css/cygnus-live.css`.
+Verify: `node --check js/site.js`; headless load of `cygnus-live.html` shows T0, closed and ALL unpressed.
+Blockers: none.
+
 ## Open
 
 - Mirror `cygnus-live-analytics.js` T2 triage v5 disposition label (`closed_nonpositive_depth` -> `Nonpositive depth`) on `feat/t2-triage-v5-analytics` (base `main`).

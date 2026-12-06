@@ -657,6 +657,7 @@ body.cl-page .skip:focus {
 :is(.cl-outcome-segment, .cl-outcome-chip)[data-key="closed_gap_artifact"] { --cl-outcome-ink: #e88971; }
 :is(.cl-outcome-segment, .cl-outcome-chip)[data-key="closed_scattered_light"] { --cl-outcome-ink: #cc95cb; }
 :is(.cl-outcome-segment, .cl-outcome-chip)[data-key="closed_nonpositive_depth"] { --cl-outcome-ink: #f0a6a6; }
+:is(.cl-outcome-segment, .cl-outcome-chip)[data-key="closed_below_detection_floor"] { --cl-outcome-ink: #c9a6f0; }
 .cl-console button.cl-outcome-segment, .cl-rail-bar span {
   flex: var(--cl-share) 1 0px; min-width: 0; min-height: 0; padding: 0; border: 0;
   background: var(--cl-outcome-ink);
