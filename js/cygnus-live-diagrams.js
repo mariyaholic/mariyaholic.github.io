@@ -17,6 +17,8 @@ import {createObservatoryWiki, svgAdd} from './cygnus-live-wiki.js';
 import {createAnalyticsModal} from './cygnus-live-analytics.js';
 
 const SKY_TIERS = ['T0', 'T1', 'T2', 'T3', 'closed'];
+// The page opens with null (T0) and closed targets hidden; ALL brings them back.
+export const OPEN_TIERS = ['T1', 'T2', 'T3'];
 const OUTCOMES = {
   T0: ['0', 't0'],
   T1: ['1', 't1'],
@@ -338,6 +340,7 @@ const TRIAGE_OUTCOMES = new Map([
   ['closed_gap_artifact', ['Gap artifact', 'closed']],
   ['closed_scattered_light', ['Scattered light', 'closed']],
   ['closed_nonpositive_depth', ['Nonpositive depth', 'closed']],
+  ['closed_below_detection_floor', ['Below detection floor', 'closed']],
   ['other_closed', ['Other closed', 'closed']],
   ['incomplete', ['Incomplete', 'incomplete']],
   ['other', ['Other disposition', 'T0']],
@@ -2441,7 +2444,7 @@ const ROSTER_INPUTS = ['batches', 'targets', 'rawTargets'];
 const MODEL_INPUTS = ['activeRun', 'activeBatch', 'workers', 'recentEvents', 'selectedWorkerLane'];
 const mounted = new WeakMap();
 
-export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
+export function mountLiveDiagrams(root, {engine: providedEngine, initialTiers = SKY_TIERS} = {}) {
   if (mounted.has(root)) return mounted.get(root);
   const compact = root.dataset.mode === 'compact';
   const historyUrl = root.dataset.historyUrl;
@@ -2483,7 +2486,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
   let wiki = null;
   let analytics = null;
   let cardMode = 'deduped';
-  const tierFilter = new Set(SKY_TIERS);
+  const tierFilter = new Set(initialTiers.filter(tier => SKY_TIERS.includes(tier)));
 
   const surfaces = new Map();
   const inViewport = new Map();
@@ -3185,7 +3188,7 @@ export function mountLiveDiagrams(root, {engine: providedEngine} = {}) {
 }
 
 function autoMount() {
-  for (const root of document.querySelectorAll('[data-cygnus-live]')) mountLiveDiagrams(root);
+  for (const root of document.querySelectorAll('[data-cygnus-live]')) mountLiveDiagrams(root, {initialTiers: OPEN_TIERS});
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount, {once: true});
