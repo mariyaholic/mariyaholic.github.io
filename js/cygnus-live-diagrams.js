@@ -335,6 +335,7 @@ const CARD_OUTCOMES = new Map([
 ]);
 const TRIAGE_OUTCOMES = new Map([
   ['promoted_t3', ['Promoted to T3', 'T3']],
+  ['promoted_t3_weekly', ['Promoted to T3 (weekly rank)', 'T3']],
   ['t2_archival_ceiling', ['Archival ceiling', 'T2']],
   ['t2_held_inconclusive', ['Held inconclusive', 'T1']],
   ['closed_gap_artifact', ['Gap artifact', 'closed']],
