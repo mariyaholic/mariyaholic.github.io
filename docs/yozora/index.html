@@ -23,8 +23,8 @@
 <p class="lede">Yozora is a Windows app. It finds the music or video that plays on your computer and shows it on your Discord profile as Rich Presence. You select which players it can read.</p>
 <dl class="facts">
   <dt>Platform</dt><dd>Windows (per-user install)</dd>
-  <dt>Latest release</dt><dd><!--ver:yozora--><a href="https://github.com/mariyaholic/yozora/releases/tag/v0.2.5">v0.2.5</a><!--/ver-->, 14 November 2026</dd>
-  <dt>Source</dt><dd><a href="https://github.com/mariyaholic/yozora">mariyaholic/yozora</a>, commit <code>6a881bc</code></dd>
+  <dt>Latest release</dt><dd><!--ver:yozora--><a href="https://github.com/mariyaholic/yozora/releases/tag/v0.2.8">v0.2.8</a><!--/ver-->, 13 December 2026</dd>
+  <dt>Source</dt><dd><a href="https://github.com/mariyaholic/yozora">mariyaholic/yozora</a>, commit <code>e474b42</code></dd>
   <dt>License</dt><dd>MIT</dd>
 </dl>
 
@@ -134,7 +134,7 @@
 <p>Invalid hand-edited saved settings return an export error, but a valid backup can still restore supported values.</p>
 
 <h2 id="look">Change the look</h2>
-<p>The <strong>Appearance</strong> button in the panel header opens 11 themes, the motion setting and the language. Each choice applies at once and saves in <code>cadence.toml</code>:</p>
+<p>The <strong>Appearance</strong> button in the panel header opens 12 themes, the motion setting and the language. Each choice applies at once and saves in <code>cadence.toml</code>:</p>
 <pre><code>[ui]
   theme = "yozora"
   motion = "system"
@@ -150,6 +150,7 @@
     <tr><td><code>ava</code></td><td>Ava</td><td>Dark</td></tr>
     <tr><td><code>astra</code></td><td>Astra</td><td>Dark</td></tr>
     <tr><td><code>mariyaholic-98</code></td><td>Mariyaholic-98</td><td>Dark</td></tr>
+    <tr><td><code>harbor-98</code></td><td>Mariyaharbor-98</td><td>Dark</td></tr>
     <tr><td><code>sumimi</code></td><td>Sumimi</td><td>Light</td></tr>
     <tr><td><code>ledger</code></td><td>Ledger</td><td>Light</td></tr>
     <tr><td><code>confluence</code></td><td>Confluence</td><td>Light</td></tr>
@@ -167,7 +168,7 @@
     <tr><td>Pine, Kurisu, Ava</td><td>Live playback dot. Kurisu: new text warms up. Ava: readouts flash on track or play-state change</td><td>0.15s colour, 1px accent outline on press</td><td>2px accent edge on the dragged row; rows snap. Kurisu: amber afterglow. Ava: the drop line sweeps</td></tr>
     <tr><td>Ledger</td><td>None</td><td>Ink colour</td><td>A double rule opens at the drop point; rows snap</td></tr>
     <tr><td>Astra, Astra light</td><td>None (colour changes only, 120ms)</td><td>Colour only</td><td>Dashed placeholder, ruler-tick drop line; rows snap</td></tr>
-    <tr><td>Mariyaholic-98</td><td>A block cursor blinks while a save is in flight</td><td>Keys sink into their hard shadow</td><td>Hard-shadow preview on a 4px grid; rows move in four frames</td></tr>
+    <tr><td>Mariyaholic-98, Mariyaharbor-98</td><td>A block cursor blinks while a save is in flight</td><td>Keys sink into their hard shadow</td><td>Hard-shadow preview on a 4px grid; rows move in four frames</td></tr>
     <tr><td>Sumimi</td><td>New track: the card fades in</td><td>A gold wash spreads from the press point</td><td>Paper-lift preview; rows ease 300ms</td></tr>
     <tr><td>Confluence</td><td>None</td><td>Oxblood underline</td><td>Oxblood drop rule; rows slide 200ms</td></tr>
   </tbody>
@@ -175,6 +176,10 @@
 <p>The panel and the tray menu come in English and Japanese. <strong>Follow Windows</strong> uses the Windows display language, <strong>English</strong> and <strong>日本語</strong> fix one. Product and service names stay in Latin script, and the Discord card is not translated: its text comes from your own template settings.</p>
 <p>With a Windows contrast theme on, the panel uses the system colours, so nothing depends on the theme's own colours.</p>
 <p>Colours are copied from each source palette. Where a colour would fall below 4.5:1 as text, a lighter or darker value is used instead and marked <code>derived</code> in <code>internal/server/ui.html</code>. Each theme's faces ship inside the binary (Latin subsets, about 370 KB, under the SIL Open Font License) and the panel serves them itself, so nothing is fetched from the network. Night sky uses Segoe UI and Confluence uses Georgia and Consolas, which Windows already has. The theme faces cover Latin only, so Japanese text uses Windows' own Yu Gothic UI or Meiryo; Mariyaholic-98 uses MS Gothic for the closest match to its bitmap look.</p>
+
+<h2 id="dev">Yozora Dev</h2>
+<p>The release page also has <code>Yozora-Dev.exe</code>. It is the same program with a detector for AI coding tools. Regular <code>Yozora.exe</code> does not contain that code.</p>
+<p>Yozora Dev shows the tool, what it is doing, the model and the session length. You choose whether music or coding comes first. It detects Claude Code, Codex, Gemini CLI, opencode, Cline, Antigravity, Command Code, WorkBuddy, MiMo Code, Hermes and Freebuff.</p>
 
 <h2 id="pause">Pause sharing</h2>
 <p>A pause removes your Discord card in approximately five seconds. Yozora continues to find media, but it does not send it to Discord.</p>
@@ -199,8 +204,6 @@ check = false</code></pre>
 <p><strong>Update now</strong> downloads only over HTTPS, only from github.com and GitHub's release download hosts, up to 50 MB, and runs the installer silently. Nothing is ever installed unless you press one of these.</p>
 <div class="notice" role="note"><span class="label">Note</span>
 <p>An unsigned build checks the checksum only. The checksum comes from the same release as the installer. It finds a damaged download. It does not find a changed release. If this is not sufficient for you, update manually from the release page.</p></div>
-<p>To test the update path from an older build, install the pinned <a href="https://github.com/mariyaholic/yozora/releases/download/v0.2.1/Yozora-Setup.exe">v0.2.1 Setup</a> and follow the <a href="https://github.com/mariyaholic/yozora/blob/main/docs/ROLLOUT.md">rollout guide</a>.</p>
-
 <h2 id="remove">Remove Yozora</h2>
 <ol class="steps">
   <li>Go to <strong>Settings &gt; Apps &gt; Installed apps</strong>.</li>
@@ -264,17 +267,21 @@ go build -ldflags=-H=windowsgui -o Yozora.exe ./cmd/yozora
   <li>The Spotify connect flow is tested against a local fake token endpoint. It has not yet been tried against Spotify itself.</li>
   <li>Native WebView2 download handling still needs a Windows smoke test for the report download in this build.</li>
 </ul>
-<p>The browser regression check runs on Linux with Node.js:</p>
-<pre><code>npm install --prefix /tmp/yozora-ui-tools --no-save --no-package-lock playwright@1.62.1
-/tmp/yozora-ui-tools/node_modules/.bin/playwright install chromium
-NODE_PATH=/tmp/yozora-ui-tools/node_modules node scripts/check-ui.cjs</code></pre>
-<p>To use an existing Chromium installation, set <code>CHROMIUM_PATH</code> to its executable instead of installing Playwright's browser. Screenshots and <code>results.json</code> are written to the system temporary directory under <code>yozora-ui-check</code>; set <code>UI_EVIDENCE_DIR</code> to choose another location.</p>
-
 <h2 id="repo">Repository and release</h2>
 <p>A merge to <code>main</code> that changes what ships builds and publishes a release automatically. What ships: Go sources (not <code>_test.go</code> files), <code>go.mod</code>/<code>go.sum</code>, the icon resources, the installer, the embedded panel or the workflow itself. Documentation, scripts and test-only merges do not cut a release. The version is <code>&lt;series&gt;.N</code>: the latest tag of the series plus one, starting at <code>.0</code> for a new series. The series (<code>0.2</code> now) is set by hand in the workflow and raised for a big change. Use the “Run workflow” button on the release workflow to republish without a code change.</p>
 <p><code>packaging/winget/</code> holds manifest templates for package <code>Mariyaholic.Yozora</code> (Inno installer, per-user scope). Each release fills in the version, download URL and installer SHA256 and uploads them as a build artifact. Nothing is sent to winget automatically. To publish, open a pull request to <a href="https://github.com/microsoft/winget-pkgs">microsoft/winget-pkgs</a> with the three files under <code>manifests/m/Mariyaholic/Yozora/&lt;version&gt;/</code>. Validate locally first with <code>winget validate</code>.</p>
 
 <h2 id="changes">Release changes</h2>
+<h3>v0.2.8, 13 December 2026</h3>
+<ul>
+  <li>Added: <strong>Mariyaharbor-98</strong>, the twelfth panel theme.</li>
+  <li>Changed: theme colours, labels and embedded fonts refreshed.</li>
+</ul>
+<h3>v0.2.6, 4 December 2026</h3>
+<ul>
+  <li>Added: <code>Yozora-Dev.exe</code>, a build that also shows AI coding tools on the card.</li>
+  <li>Changed: lower memory use. Added: the panel guide for first use.</li>
+</ul>
 <h3>v0.2.2, 14 November 2026</h3>
 <ul>
   <li>Added: <strong>Check for updates</strong> in the <strong>Startup</strong> section.</li>
@@ -286,19 +293,17 @@ NODE_PATH=/tmp/yozora-ui-tools/node_modules node scripts/check-ui.cjs</code></pr
 <h2 id="reference">Reference</h2>
 <ul>
   <li><a href="https://github.com/mariyaholic/yozora/blob/main/README.md">README</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/RELEASE-NOTES-v0.2.2.md">Release notes v0.2.2</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/ROLLOUT.md">Rollout guide</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/STATE-MACHINE-AUDIT.md">State machine audit</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/FEATURE-PLAN.md">Feature plan</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/FEATURE-ASSESSMENT.md">Feature assessment</a></li>
-  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/FEATURE-STATES.md">Feature states</a></li>
+  <li><a href="https://github.com/mariyaholic/yozora/releases">Releases and notes</a></li>
+  <li><a href="https://mariyaholic.github.io/yozora/">Project site</a></li>
+  <li><a href="https://github.com/mariyaholic/yozora/blob/main/docs/site-voice.md">Site voice and claims</a></li>
 </ul>
-<p class="meta">Last checked 17 November 2026 against source commit <code>6a881bc</code>. The commands are from the source. This page does not claim that they ran on every system.</p>
+<p class="meta">Last checked 13 December 2026 against source commit <code>e474b42</code>. The commands are from the source. This page does not claim that they ran on every system.</p>
 </main>
 
 <nav class="toc" aria-labelledby="toc-h"><h2 id="toc-h">On this page</h2><ol>
   <li><a href="#install">Install</a></li><li><a href="#setup">Set up</a></li><li><a href="#sources">Sources</a></li>
   <li><a href="#spotify">Spotify</a></li><li><a href="#card">Card</a></li><li><a href="#look">Look</a></li>
+  <li><a href="#dev">Yozora Dev</a></li>
   <li><a href="#pause">Pause</a></li><li><a href="#update">Update</a></li><li><a href="#remove">Remove</a></li>
   <li><a href="#settings">Settings</a></li><li><a href="#performance">Speed</a></li><li><a href="#logs">Logs</a></li>
   <li><a href="#build">Build</a></li><li><a href="#limits">Limits</a></li><li><a href="#repo">Repository</a></li>

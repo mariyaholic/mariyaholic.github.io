@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" class="theme-docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Build, use and configure Kirameki, a Windows video player that plays YouTube and other links in mpv inside its own window.">
+<title>Kirameki documentation | mariyaholic</title>
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../css/plain.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="site" href="../../index.html">mariyaholic</a>
+  <nav aria-label="Sections"><a href="../" aria-current="page">Docs</a><a href="../../papers/">Papers</a><a href="../../works.html">Portfolio</a></nav>
+</div></header>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Docs</a></li><li><span aria-current="page">Kirameki</span></li></ol></nav>
+
+<div class="page has-toc">
+<main id="main" class="doc">
+<h1>Kirameki</h1>
+<p class="lede">Kirameki is a video player for Windows. Search, open a channel or select a video in its own window, and <a href="https://mpv.io">mpv</a> draws the video into a stage there. <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> finds the stream. No browser tab plays the video.</p>
+<dl class="facts">
+  <dt>Platform</dt><dd>Windows 10 or 11</dd>
+  <dt>Latest release</dt><dd>No release. Build Kirameki from source.</dd>
+  <dt>Source</dt><dd><a href="https://github.com/mariyaholic/kirameki">mariyaholic/kirameki</a>, commit <code>81dbf51</code></dd>
+  <dt>License</dt><dd>MIT. mpv and yt-dlp have their own licences.</dd>
+</dl>
+
+<h2 id="install">Install Kirameki</h2>
+<p>Kirameki has no installer and no release file. Build it on the computer that runs it. You need Windows 10 or 11, Go 1.27.1 or newer, and the Edge WebView2 runtime, which Windows 10 and 11 include.</p>
+<ol class="steps">
+  <li>Download the <a href="https://github.com/mariyaholic/kirameki/archive/refs/heads/main.zip">source ZIP</a> and extract it.</li>
+  <li>Open PowerShell in the folder that contains <code>go.mod</code>.</li>
+  <li>Run the tests:
+<pre><code>go test ./...</code></pre></li>
+  <li>Build the program:
+<pre><code>go build -ldflags="-H=windowsgui -s -w" -o Kirameki.exe .</code></pre></li>
+  <li>Open <code>Kirameki.exe</code>.</li>
+</ol>
+<p>On first playback, Kirameki asks before it downloads mpv (about 35 MB) and yt-dlp (about 18 MB) into <code>%LOCALAPPDATA%\Kirameki\bin</code>. yt-dlp updates itself each week.</p>
+
+<h2 id="use">Play a video</h2>
+<p>The window shows a search box, the videos you watched recently and a <strong>YouTube</strong> button. Select a video and it plays in the stage; the watch page never appears. Use the controls below the picture, or select the picture for mpv's own keys.</p>
+<p>Kirameki asks mpv for formats that the graphics chip decodes in hardware: H.264 first, then VP9, and AV1 only when nothing else exists. The limit is 1080p.</p>
+<div class="table-wrap"><table>
+  <caption>Keys</caption>
+  <thead><tr><th scope="col">Key</th><th scope="col">Action</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Search</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Open Settings</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Pause or play</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Loop</td></tr>
+    <tr><td><kbd>S</kbd></td><td>Share</td></tr>
+    <tr><td><kbd>F1</kbd></td><td>Show all keys</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="links">Play a link from another site</h2>
+<p>Paste an address from Twitch, Bilibili, Vimeo, Dailymotion, Niconico, SoundCloud, Rumble, Odysee, Streamable, Reddit or Facebook into the search box. <code>kirameki:</code> links open a video directly. With a window open, a link replaces the video in the stage.</p>
+
+<h2 id="settings">Change the settings</h2>
+<div class="table-wrap"><table>
+  <caption>Settings</caption>
+  <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Light Playback</strong></td><td>Caps playback at 480p and uses a 16 MiB buffer.</td></tr>
+    <tr><td><strong>Replays</strong></td><td><strong>Keep a Copy</strong> caches the video on disk, so a loop fetches nothing. <strong>Stream Again</strong> keeps the memory buffer only and fetches on each loop.</td></tr>
+    <tr><td><strong>Thumbnails</strong></td><td><strong>Standard</strong>, or <strong>Max Quality</strong> for the 1280 × 720 thumbnail. Max Quality uses more memory, so fewer thumbnails are kept.</td></tr>
+    <tr><td><strong>Share Tag</strong></td><td>Adds or removes the “▶ watching with Kirameki” line under a shared link.</td></tr>
+    <tr><td><strong>Share From Current Time</strong></td><td>Starts a YouTube link at the current time.</td></tr>
+  </tbody>
+</table></div>
+<p>Keep a Copy skips the disk cache when the drive has less than about 1.1 GB free. On a 10.9 MB clip looped for 30 seconds, Keep a Copy fetched it once and Stream Again four times.</p>
+
+<h2 id="themes">Pick a theme</h2>
+<p>Settings offers seven themes. Each theme sets the colours, the type and the motion of the window.</p>
+<div class="table-wrap"><table>
+  <caption>Themes</caption>
+  <thead><tr><th scope="col">Theme id</th><th scope="col">Name</th></tr></thead>
+  <tbody>
+    <tr><td><code>uika-velvet</code> (default)</td><td>Uika Velvet</td></tr>
+    <tr><td><code>uika-paper-roll</code></td><td>Uika Paper Roll</td></tr>
+    <tr><td><code>ava-aurora</code></td><td>Ava Aurora</td></tr>
+    <tr><td><code>ember-hifi</code></td><td>Ember Hi-Fi</td></tr>
+    <tr><td><code>yahoo-messenger</code></td><td>Y!M-06</td></tr>
+    <tr><td><code>msn-98</code></td><td>MSHolic-98</td></tr>
+    <tr><td><code>msn-live</code></td><td>MSHolic Live</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="history">Show history and the Discord card</h2>
+<p>If <a href="https://github.com/mariyaholic/omoi">Omoi</a> is installed, Kirameki reads its history and lists the last 24 videos as <strong>Continue watching</strong>. It writes nothing to Omoi's database.</p>
+<p>While mpv is open, Kirameki writes <code>%LOCALAPPDATA%\Kirameki\now-playing.json</code>. <a href="https://github.com/mariyaholic/yozora">Yozora</a> reads it to show the video on Discord. For a Rich Presence card, put a Discord application id in <code>%LOCALAPPDATA%\Kirameki\config.json</code>:</p>
+<pre><code>{ "discord_app_id": "123456789012345678" }</code></pre>
+
+<h2 id="limits">Know the limits</h2>
+<ul>
+  <li>DRM services are refused: Netflix, Prime Video, Disney+ and Crunchyroll.</li>
+  <li>Age-restricted and members-only videos need a signed-in session.</li>
+  <li>Some public Vimeo links may not play, because yt-dlp asks for a session.</li>
+  <li>The video surface cannot be rounded, and it cannot outlive the window.</li>
+  <li>YouTube pages in the window are YouTube's own, with its ads and recommendations.</li>
+</ul>
+
+<h2 id="changes">Release changes</h2>
+<p>No release yet. The tag <code>v0.1.0</code> is the first source baseline, and later work is on <code>main</code>.</p>
+
+<h2 id="reference">Reference</h2>
+<ul>
+  <li><a href="https://github.com/mariyaholic/kirameki/blob/main/README.md">README.md</a></li>
+  <li><a href="https://github.com/mariyaholic/kirameki/blob/main/docs/design-system.md">docs/design-system.md</a></li>
+  <li><a href="https://github.com/mariyaholic/kirameki/blob/main/docs/architecture.md">docs/architecture.md</a></li>
+  <li><a href="https://github.com/mariyaholic/kirameki/blob/main/docs/now-playing.md">docs/now-playing.md</a></li>
+  <li>Measurements and the theme gallery: <a href="https://mariyaholic.github.io/kirameki/">the project site</a></li>
+</ul>
+<p class="meta">Last checked 13 December 2026 against source commit <code>81dbf51</code>. The commands are from the source. This page does not claim that they ran on every system.</p>
+</main>
+
+<nav class="toc" aria-labelledby="toc-h"><h2 id="toc-h">On this page</h2><ol>
+  <li><a href="#install">Install</a></li><li><a href="#use">Play a video</a></li><li><a href="#links">Other sites</a></li>
+  <li><a href="#settings">Settings</a></li><li><a href="#themes">Themes</a></li><li><a href="#history">History and Discord</a></li>
+  <li><a href="#limits">Limits</a></li><li><a href="#changes">Changes</a></li><li><a href="#reference">Reference</a></li>
+</ol></nav>
+</div>
+
+<footer class="foot"><span>mariyaholic · Documentation</span><span><a href="../../sitemap.html">Index</a></span></footer>
+</body>
+</html>
