@@ -1,0 +1,151 @@
+<!doctype html>
+<!--
+   [▓███▓]                                __..''
+   ░▒▓▓▓▒░                          __..''  |
+  ░░▒▒▒▒▒░░                   __..''  |     |
+ .:;Il!lI;:.            __..''  |     |   _____|
+  . ' . ' .       __..''  |     |   _____|░░░░░░
+            __..''  |     |   _____|░░░░░░░░░░░░
+      __..''  |     |   _____|░░░░░░░░░░░░░░░░░░
+__..''  |     |   _____|░░░░░░░░░░░░░░░░░░░░░░░░
+  |     |   _____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+  |   _____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+_____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
+  you found the stairwell. it is quiet here.
+-->
+<html lang="en" class="no-js" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#120c24">
+<meta name="description" content="Windows disk, search, and read-only Explorer data tools in Rust: Tachyon v1.2.1 NTFS launcher, Arkos v0.2.0 volume snapshot and treemap, CSV Viewer, and Parquet Viewer.">
+<title>Disk, Search &amp; Explorer Suite | mariyaholic</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+/* Motion before first paint: ?motion= (or #motion=) > on; reduced motion is handled in CSS. A first visit
+   (or ?boot) with motion on also gets html.boot, which site.js plays. See README.md. */
+(function(){
+var d=document.documentElement,q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1)),m=q.get('motion')||h.get('motion');
+function on(){return d.getAttribute('data-motion')==='on'}
+d.classList.remove('no-js');
+d.setAttribute('data-motion',m==='off'?'off':'on');
+try{if(on()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&(q.has('boot')||!localStorage.getItem('mh98-booted')))d.classList.add('boot')}catch(e){}
+window.AO={on:on};
+document.addEventListener('DOMContentLoaded',function(){
+var els=document.querySelectorAll('[data-anim]'),io,i;
+if(!on())for(i=0;i<els.length;i++)els[i].classList.remove('in-view');
+if(!('IntersectionObserver' in window))return;
+io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);if(on())e.target.classList.add('in-view')}})});
+for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els[i]);
+});
+})();
+</script>
+<link rel="preload" href="fonts/MPLUS2.subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ShipporiMincho-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script src="js/site.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="wordmark" href="index.html" aria-label="mariyaholic home">◆ mariyaholic-98</a>
+  <nav class="site-nav" aria-label="Primary">
+    <a href="works.html">Portfolio</a>
+    <a href="papers/">Papers</a>
+    <a href="programs.html" aria-current="true">Programs</a>
+    <a href="cygnus-live.html" aria-label="Cygnus Live Observatory">Live</a>
+    <a href="marketplace.html">Marketplace</a>
+    <a href="gallery/">Gallery</a>
+    <a href="docs/">Docs</a>
+    <a href="about.html">About</a>
+    <a href="sitemap.html">Index</a>
+  </nav>
+  <span class="path" aria-hidden="true">A:\PROGRAMS\DISK&gt;</span>
+</header>
+<main id="main">
+<section class="page-hero page-hero--quiet wrap in-view win" data-win="DISK\README.TXT" data-anim>
+  <div class="reveal">
+    <p class="eyebrow">Suite 02 · Rust Windows File &amp; Storage Tools</p>
+    <h1>Disk, search &amp; <em>Explorer suite</em></h1>
+    <p class="intro">Four read-only Rust utilities for inspecting Windows drives and local tabular files without background telemetry: <strong>Tachyon</strong> for instant NTFS filename search, <strong>Arkos</strong> for SQLite volume snapshots and offline HTML treemaps, plus <strong>CSV Viewer</strong> and <strong>Parquet Viewer</strong> right inside Windows Explorer.</p>
+    <p class="actions"><a class="primary-link" href="#tachyon">Tachyon v1.2.1</a><a class="inline-link" href="#arkos">Arkos v0.2.0</a><a class="inline-link" href="#viewers">CSV &amp; Parquet</a><a class="inline-link" href="programs.html">Back to Programs</a></p>
+  </div>
+  <div class="reveal delay-1">
+    <div class="facts" style="grid-template-columns:1fr 1fr">
+      <div class="fact"><strong>Rust</strong><span>Native Windows x64 binaries with zero webview runtime</span></div>
+      <div class="fact"><strong>0 net</strong><span>Scanning, indexing, and file inspection make zero network calls</span></div>
+      <div class="fact"><strong>SQLite</strong><span>FTS5 trigram search in Tachyon; diffable snapshots in Arkos</span></div>
+      <div class="fact"><strong>Read-only</strong><span>Scanned volumes and CSV/Parquet files are never modified</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" id="tachyon" data-win="DISK\TACHYON.EXE" aria-labelledby="tachyon-title">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/tachyon-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">01 · NTFS Filename Search · Rust · Windows x64 · <!--ver:tachyon-->v1.2.1<!--/ver--> · MIT</p>
+      <h2 id="tachyon-title">Tachyon <em>as-you-type NTFS launcher</em></h2>
+      <p>Tachyon indexes file names across your Windows drives directly from the NTFS USN change journal and searches them as you type using SQLite FTS5 trigrams.</p>
+      <ul class="feature-list">
+        <li><strong>Change journal</strong><span><code>tachyon-idx</code> tracks NTFS journal deltas instead of crawling folders repeatedly; indexes file names only.</span></li>
+        <li><strong>Instant search</strong><span>Substring matching powered by SQLite FTS5 trigrams in a keyboard-first palette.</span></li>
+        <li><strong>Privacy</strong><span>Zero network traffic unless you explicitly turn on update checks.</span></li>
+        <li><strong>Releases</strong><span>Published <code>tachyon-1.2.1-windows-x64-setup.exe</code>, portable <code>tachyon-1.2.1-windows-x64.zip</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="primary-link" href="https://github.com/mariyaholic/tachyon/releases/latest">Download Tachyon v1.2.1 <span aria-hidden="true">↗</span></a><a class="inline-link" href="docs/tachyon/">Read the guide</a><a class="inline-link" href="https://github.com/mariyaholic/tachyon">GitHub ↗</a></p>
+    </div>
+    <figure class="art-frame art-frame--banner"><img src="img/apps/tachyon-banner.webp" width="960" height="390" alt="Tachyon promotional banner showing NTFS filename indexing and fast keyboard search"><figcaption>Tachyon <span>NTFS journal indexer · click to inspect</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" id="arkos" data-win="DISK\ARKOS.EXE" aria-labelledby="arkos-title">
+  <div class="feature-grid feature-grid--reverse">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/arkos-icon.svg" width="96" height="96" alt="">
+      <p class="eyebrow">02 · Volume Snapshots · Rust · Windows x64 · <!--ver:arkos-->v0.2.0<!--/ver--> · Shimatsu (mh-shimatsu-001)</p>
+      <h2 id="arkos-title">Arkos <em>volume snapshot &amp; treemap</em></h2>
+      <p>Arkos scans a Windows volume or folder once and writes the metadata into a portable SQLite snapshot. Query largest and oldest files, inspect folder rollups, diff two snapshots over time, export CSV, or emit a self-contained static HTML treemap you can open offline.</p>
+      <ul class="feature-list">
+        <li><strong>Snapshot diffs</strong><span>Compare two SQLite snapshots to see exactly which folders grew or shrank between dates.</span></li>
+        <li><strong>Offline treemap</strong><span>Exports a static HTML treemap with zero external assets so reports archive cleanly.</span></li>
+        <li><strong>Read-only</strong><span>Reads metadata only, leaves scanned files untouched, and makes zero network calls.</span></li>
+        <li><strong>Releases</strong><span>Ships <code>arkos-0.2.0-windows-x64-setup.exe</code>, portable <code>.zip</code>, standalone <code>arkos.exe</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="primary-link" href="https://github.com/mariyaholic/arkos/releases/latest">Download Arkos v0.2.0 <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://github.com/mariyaholic/arkos">Source on GitHub ↗</a></p>
+    </div>
+    <figure class="art-frame"><img src="img/apps/arkos-treemap.webp" width="960" height="692" alt="Arkos offline HTML treemap showing proportional disk usage by directory" loading="lazy"><figcaption>Arkos treemap <span>self-contained offline HTML export (click to inspect)</span></figcaption></figure>
+  </div>
+  <ul class="captures captures--2" style="margin-top:20px">
+    <li><figure><img src="img/apps/arkos-panel.webp" width="860" height="580" alt="Arkos dark standard desktop panel showing folder rollup and snapshot queries" loading="lazy"><figcaption>Desktop panel · dark standard view</figcaption></figure></li>
+    <li><figure><img src="img/apps/arkos-treemap.webp" width="960" height="692" alt="Arkos treemap breakdown of volume storage" loading="lazy"><figcaption>Treemap breakdown · full visual inspection</figcaption></figure></li>
+  </ul>
+</section>
+
+<section class="section section--rule wrap win" id="viewers" data-win="DISK\DATA_VIEW.DIR" aria-labelledby="viewers-title">
+  <div class="section-head"><div><p class="eyebrow">03 · Windows Explorer &amp; Standalone Inspectors · Rust · Apache-2.0</p><h2 id="viewers-title">CSV Viewer &amp; <em>Parquet Viewer</em></h2></div><p>Read-only tabular viewers that report exact parse and scan coverage so they never pretend to know more than they read.</p></div>
+  <div class="manifest">
+    <article id="csv-viewer">
+      <h3>CSV Viewer <i class="tag tag--src">SOURCE</i></h3>
+      <p>Inspects local CSV files right inside the Windows Explorer preview pane or in a standalone window. Supports paged rows, literal search, and explicit parse/scan coverage reporting. Apache-2.0.</p>
+      <p class="actions"><a class="inline-link" href="docs/csv-viewer/">Read the guide</a><a class="inline-link" href="https://github.com/mariyaholic/csv-viewer">Source on GitHub ↗</a></p>
+    </article>
+    <article id="parquet-viewer">
+      <h3>Parquet Viewer <i class="tag tag--src">SOURCE</i></h3>
+      <p>Inspects local Apache Parquet files inside Windows Explorer or standalone, displaying full schema, row-group statistics, paged rows, and bounded scan coverage. Published as <code>parquet-preview-x64.zip</code>. Apache-2.0.</p>
+      <p class="actions"><a class="inline-link" href="docs/parquet-viewer/">Read the guide</a><a class="inline-link" href="https://github.com/mariyaholic/parquet-viewer">Source on GitHub ↗</a></p>
+    </article>
+  </div>
+</section>
+</main>
+<footer class="footer">
+  <p>mariyaholic</p>
+  <nav aria-label="Footer"><a href="sitemap.html">Index</a></nav>
+</footer>
+</body>
+</html>

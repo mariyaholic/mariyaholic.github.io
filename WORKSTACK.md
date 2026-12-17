@@ -11,8 +11,18 @@ Blockers: none.
 
 ## Open
 
+- Owner review of the local `mariyaholic-98` UI/UX + Master Portfolio Sitemap prototype on `feat/modern-ui-prototype` (`http://127.0.0.1:8080/`).
 - Mirror `cygnus-live-analytics.js` T2 triage v5 disposition label (`closed_nonpositive_depth` -> `Nonpositive depth`) on `feat/t2-triage-v5-analytics` (base `main`).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
+
+```text
+From→To: gemini.impl → gemini.review   model: gemini
+Done: Built the PC-9821 Workstation UI/UX, Master Portfolio Sitemap, Edge compatibility fixes, GitHub refresh, and dedicated suite showcase pages (`triad.html` for Yozora v0.2.9 / Kirameki / Omoi and `shimatsu.html` for Tachyon v1.2.1 / Arkos v0.2.0 / CSV & Parquet viewers) with 15 optimized real app graphics (`img/apps/`, 408.7 KB total), four `.suite-bar` suite demarcations on `programs.html`, Lean 4 proofs (`lean-fc-proofs`) on `works.html`, and synced nav/index/launcher routes.
+Next: Owner review of `http://127.0.0.1:8080/` (`index.html`, `programs.html`, `triad.html`, `shimatsu.html`, `works.html`, `sitemap.html`) and decision to commit on `feat/modern-ui-prototype`.
+Files: css/site.css, js/site.js, index.html, sitemap.html, programs.html, triad.html, shimatsu.html, works.html, hearth.html, arcade.html, marketplace.html, about.html, taste.html, usage.html, method.html, efficiency.html, privacy.html, evidence.html, 404.html, gallery/assets/index-B-7p5Tma.js, img/apps/*, WORKSTACK.md
+Verify: `node --check js/site.js`; `git diff --check`; internal link/image/fragment check across all 18 root HTML pages (0 broken); `uika.cmd session check`; headless Edge & Chromium checks across `375px` to `1536px` with 0 console errors, 0 HTTP >= 400, 0 horizontal overflow, and all 30 rendered images loaded; no new SIM incident
+Blockers: none
+```
 
 ```text
 From→To: gemini.tower → gemini.review   model: gemini-pro

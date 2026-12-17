@@ -1,0 +1,184 @@
+<!doctype html>
+<!--
+   [▓███▓]                                __..''
+   ░▒▓▓▓▒░                          __..''  |
+  ░░▒▒▒▒▒░░                   __..''  |     |
+ .:;Il!lI;:.            __..''  |     |   _____|
+  . ' . ' .       __..''  |     |   _____|░░░░░░
+            __..''  |     |   _____|░░░░░░░░░░░░
+      __..''  |     |   _____|░░░░░░░░░░░░░░░░░░
+__..''  |     |   _____|░░░░░░░░░░░░░░░░░░░░░░░░
+  |     |   _____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+  |   _____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+_____|░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
+  you found the stairwell. it is quiet here.
+-->
+<html lang="en" class="no-js" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#120c24">
+<meta name="description" content="The Yozora, Kirameki, and Omoi local Windows media triad: native Direct2D + mpv video playback, local SQLite watch history, and 10 MB Discord Rich Presence with zero browser engines.">
+<title>Media Triad: Yozora, Kirameki &amp; Omoi | mariyaholic</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+/* Motion before first paint: ?motion= (or #motion=) > on; reduced motion is handled in CSS. A first visit
+   (or ?boot) with motion on also gets html.boot, which site.js plays. See README.md. */
+(function(){
+var d=document.documentElement,q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1)),m=q.get('motion')||h.get('motion');
+function on(){return d.getAttribute('data-motion')==='on'}
+d.classList.remove('no-js');
+d.setAttribute('data-motion',m==='off'?'off':'on');
+try{if(on()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&(q.has('boot')||!localStorage.getItem('mh98-booted')))d.classList.add('boot')}catch(e){}
+window.AO={on:on};
+document.addEventListener('DOMContentLoaded',function(){
+var els=document.querySelectorAll('[data-anim]'),io,i;
+if(!on())for(i=0;i<els.length;i++)els[i].classList.remove('in-view');
+if(!('IntersectionObserver' in window))return;
+io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);if(on())e.target.classList.add('in-view')}})});
+for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els[i]);
+});
+})();
+</script>
+<link rel="preload" href="fonts/MPLUS2.subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ShipporiMincho-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script src="js/site.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="wordmark" href="index.html" aria-label="mariyaholic home">◆ mariyaholic-98</a>
+  <nav class="site-nav" aria-label="Primary">
+    <a href="works.html">Portfolio</a>
+    <a href="papers/">Papers</a>
+    <a href="programs.html" aria-current="true">Programs</a>
+    <a href="cygnus-live.html" aria-label="Cygnus Live Observatory">Live</a>
+    <a href="marketplace.html">Marketplace</a>
+    <a href="gallery/">Gallery</a>
+    <a href="docs/">Docs</a>
+    <a href="about.html">About</a>
+    <a href="sitemap.html">Index</a>
+  </nav>
+  <span class="path" aria-hidden="true">A:\PROGRAMS\TRIAD&gt;</span>
+</header>
+<main id="main">
+<section class="page-hero page-hero--quiet wrap in-view win" data-win="TRIAD\README.TXT" data-anim>
+  <div class="reveal">
+    <p class="eyebrow">Suite 01 · Local Windows Media Triad</p>
+    <h1>Yozora, Kirameki &amp; <em>Omoi</em></h1>
+    <p class="intro">Three small, native Windows programs built to work as one stack without a browser engine eating your RAM: <strong>Omoi</strong> catalogues what you browse and watch locally, <strong>Kirameki</strong> plays YouTube through Direct2D and mpv while reading Omoi history, and <strong>Yozora</strong> publishes live playback to Discord Rich Presence.</p>
+    <p class="actions"><a class="primary-link" href="#yozora">Yozora v0.2.9</a><a class="inline-link" href="#kirameki">Kirameki</a><a class="inline-link" href="#omoi">Omoi</a><a class="inline-link" href="programs.html">Back to Programs</a></p>
+  </div>
+  <div class="reveal delay-1">
+    <figure class="ascii-art screen" role="img" aria-label="Architecture diagram of the Yozora, Kirameki, and Omoi media triad: Omoi local history database feeds Kirameki Direct2D + mpv player, which writes now-playing.json to Yozora, which publishes to Discord IPC.">
+<pre class="ascii" style="--cols:46" aria-hidden="true"><span class="ax">┌────────────────────────────────────────────┐</span>
+<span class="ax">│</span> <span class="lit">LOCAL MEDIA TRIAD</span>   <span class="st3">0 browser engines</span>      <span class="ax">│</span>
+<span class="ax">├────────────────────────────────────────────┤</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="st2">OMOI</span>  <span class="st3">Rust</span>       <span class="ax">│</span>  <span class="gl">local history DB</span>    <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└────────┬─────────┘</span>  <span class="gl">5 themes · desktop</span>  <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">│</span> <span class="st3">history &amp; playback</span>             <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">v</span>                                <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="st1">KIRAMEKI</span> <span class="st3">Go+D2D</span>  <span class="ax">│</span>  <span class="gl">mpv + yt-dlp ~340MB</span> <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└────────┬─────────┘</span>  <span class="gl">7 themes · 480p cap</span> <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">│</span> <span class="lbl">now-playing.json</span>               <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">v</span>                                <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="gr">YOZORA</span>  <span class="st3">Go v0.2.9</span><span class="ax">│</span><span class="fit">──&gt;</span> <span class="lit">Discord local IPC</span> <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└──────────────────┘</span>    <span class="st3">12 themes · 10 MB</span> <span class="ax">│</span>
+<span class="ax">└────────────────────────────────────────────┘</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section class="section wrap win" id="footprint" data-win="TRIAD\BENCH.DAT" aria-labelledby="bench-title">
+  <div class="section-head"><div><p class="eyebrow">Why they belong together</p><h2 id="bench-title">Measured footprint &amp; <em>handoff</em></h2></div><p>Each program stays small and does one job cleanly, exchanging plain local state instead of bundling Chromium.</p></div>
+  <div class="facts">
+    <div class="fact"><strong>~340 MB</strong><span>Kirameki playing 720p via mpv + Direct2D (under 320 MB at 480p vs 1.2 GB in Edge)</span></div>
+    <div class="fact"><strong>~10 MB</strong><span>Yozora Discord Rich Presence resident RAM over local Windows IPC</span></div>
+    <div class="fact"><strong>24</strong><span>Combined UI themes across the triad (12 Yozora · 7 Kirameki · 5 Omoi)</span></div>
+    <div class="fact"><strong>0</strong><span>Browser engines, client secrets, or cloud telemetry required</span></div>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" id="yozora" data-win="TRIAD\YOZORA.EXE" aria-labelledby="yozora-title">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/98/yozora-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">01 · Presence Layer · Go · Windows · <!--ver:yozora-->v0.2.9<!--/ver--> · MIT</p>
+      <h2 id="yozora-title">Yozora <em>Discord Rich Presence</em></h2>
+      <p>Yozora sits quietly in the Windows notification area and publishes whatever music or video is playing to Discord Rich Presence, complete with album art, progress bar, and a Listen button.</p>
+      <ul class="feature-list">
+        <li><strong>Sources</strong><span>Priority ordering across Spotify, Apple Music, YouTube Music, Kirameki (<code>now-playing.json</code>), Twitch, and browsers.</span></li>
+        <li><strong>Themes &amp; i18n</strong><span>Ships 12 desktop themes (including <code>mariyaholic-98</code>, <code>harbor-98</code>, <code>ava</code>, <code>uika</code>, and <code>confluence</code>) in English and Japanese.</span></li>
+        <li><strong>Local IPC</strong><span>Talks directly to the Discord desktop app over its local pipe with no client secret or heavy SDK.</span></li>
+        <li><strong>Releases</strong><span>Per-user <code>Yozora-Setup.exe</code> (no admin prompt), portable <code>Yozora.exe</code>, <code>Yozora-Dev.exe</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="primary-link" href="https://github.com/mariyaholic/yozora/releases/latest/download/Yozora-Setup.exe">Download Yozora-Setup.exe <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://mariyaholic.github.io/yozora/">Open Yozora Site ↗</a><a class="inline-link" href="docs/yozora/">Read the guide</a><a class="inline-link" href="https://github.com/mariyaholic/yozora">GitHub ↗</a></p>
+    </div>
+    <div class="hero-art">
+      <figure class="art-frame art-frame--banner"><img src="img/apps/yozora-banner.webp" width="960" height="390" alt="Yozora illustrated harbor banner showing a Discord Rich Presence card"><figcaption><span>Yozora · harbor banner</span><a href="https://mariyaholic.github.io/yozora/">mariyaholic.github.io/yozora/ ↗</a></figcaption></figure>
+      <figure class="art-frame" style="margin-top:14px"><img src="img/apps/yozora-shot.webp" width="960" height="1200" alt="Yozora control panel in the mariyaholic-98 theme showing source priority and active playback" loading="lazy" style="aspect-ratio:16/10;object-fit:cover;object-position:top"><figcaption>Control panel <span>mariyaholic-98 theme · 12 themes in EN / JA</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" id="kirameki" data-win="TRIAD\KIRAMEKI.EXE" aria-labelledby="kirameki-title">
+  <div class="feature-grid feature-grid--reverse">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/kirameki-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">02 · Playback Layer · Go + Direct2D + mpv + yt-dlp · Windows 10/11</p>
+      <h2 id="kirameki-title">Kirameki <em>native YouTube player</em></h2>
+      <p>Kirameki (きらめき) lets you browse and watch YouTube inside its own native Direct2D window. Streams are resolved by <code>yt-dlp</code> and hardware-decoded inside embedded <code>mpv</code>, so no browser engine ever runs while you browse or watch.</p>
+      <ul class="feature-list">
+        <li><strong>Hardware decode</strong><span>Prefers H.264, then VP9, and AV1 only when needed (capped at 1080p) so older laptops stay cool and quiet.</span></li>
+        <li><strong>Light Playback</strong><span>One-toggle 480p cap with a quarter-size stream buffer keeps total memory under 320 MB.</span></li>
+        <li><strong>Triad hooks</strong><span>Reads your local Omoi watch history and writes <code>now-playing.json</code> so Yozora updates Discord automatically.</span></li>
+        <li><strong>7 themes</strong><span>Includes <code>msn-98</code>, <code>ava-aurora</code>, <code>ember-hifi</code>, <code>msn-live</code>, <code>uika-paper-roll</code>, <code>uika-velvet</code>, and <code>yahoo-messenger</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="primary-link" href="https://mariyaholic.github.io/kirameki/">Open Kirameki Site <span aria-hidden="true">↗</span></a><a class="inline-link" href="docs/kirameki/">Read the guide</a><a class="inline-link" href="https://github.com/mariyaholic/kirameki">GitHub ↗</a></p>
+    </div>
+    <figure class="art-frame art-frame--banner"><img src="img/apps/kirameki-banner.webp" width="960" height="390" alt="Kirameki banner highlighting 720p at 340 MB and 480p under 320 MB of RAM against 1.2 GB in an Edge tab" loading="lazy"><figcaption><span>Kirameki · CH 01 YouTube to mpv</span><a href="https://mariyaholic.github.io/kirameki/">mariyaholic.github.io/kirameki/ ↗</a></figcaption></figure>
+  </div>
+  <ul class="captures captures--2" style="margin-top:20px">
+    <li><figure><img src="img/apps/kirameki-watch.webp" width="960" height="669" alt="Kirameki watch view in the msn-98 theme playing video inside embedded mpv" loading="lazy"><figcaption>Watch view · msn-98 theme (click to inspect)</figcaption></figure></li>
+    <li><figure><img src="img/apps/kirameki-browse.webp" width="960" height="669" alt="Kirameki browse view in the ava-aurora theme showing native Direct2D YouTube cards" loading="lazy"><figcaption>Browse view · ava-aurora theme (click to inspect)</figcaption></figure></li>
+  </ul>
+</section>
+
+<section class="section section--rule wrap win" id="omoi" data-win="TRIAD\OMOI.EXE" aria-labelledby="omoi-title">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/omoi-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">03 · Memory Layer · Rust · Windows · Apache-2.0</p>
+      <h2 id="omoi-title">Omoi <em>local history &amp; playback catalogue</em></h2>
+      <p>Omoi collects browser history and playback events on your command into a searchable, taggable local catalogue. Launch <code>omoi-desktop.exe</code> for a standalone native window with no browser tabs, address bar, or console, or use the optional CLI interface.</p>
+      <ul class="feature-list">
+        <li><strong>User-initiated</strong><span>Nothing scrapes in the background without your action; source imports and playback capture stay local.</span></li>
+        <li><strong>Standalone UI</strong><span><code>omoi-desktop.exe</code> manages its own local UI server lifecycle and closes cleanly when you close the window.</span></li>
+        <li><strong>Search &amp; tags</strong><span>Fast incremental search, provenance/details inspection, and custom tag editing across five built-in themes.</span></li>
+        <li><strong>Triad feed</strong><span>Feeds structured local history directly into Kirameki so your watch shelf persists across players.</span></li>
+      </ul>
+      <p class="actions"><a class="primary-link" href="https://github.com/mariyaholic/omoi">Source on GitHub <span aria-hidden="true">↗</span></a><a class="inline-link" href="docs/omoi/">Read the guide</a></p>
+    </div>
+    <figure class="art-frame"><img src="img/apps/omoi-history.webp" width="960" height="1139" alt="Omoi desktop window showing searchable local history catalogue entries" loading="lazy" style="aspect-ratio:4/3;object-fit:cover;object-position:top"><figcaption>Omoi desktop <span>searchable local history catalogue (click to inspect)</span></figcaption></figure>
+  </div>
+  <ul class="captures captures--2 captures--tall" style="margin-top:20px">
+    <li><figure><img src="img/apps/omoi-details.webp" width="960" height="811" alt="Omoi entry details drawer showing source metadata and tags" loading="lazy"><figcaption>Entry details &amp; tag inspection</figcaption></figure></li>
+    <li><figure><img src="img/apps/omoi-confluence.webp" width="960" height="1113" alt="Omoi running in its Confluence theme" loading="lazy"><figcaption>Confluence theme · 1 of 5 built-in themes</figcaption></figure></li>
+  </ul>
+</section>
+</main>
+<footer class="footer">
+  <p>mariyaholic</p>
+  <nav aria-label="Footer"><a href="sitemap.html">Index</a></nav>
+</footer>
+</body>
+</html>
