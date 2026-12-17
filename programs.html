@@ -21,7 +21,7 @@ _____|░░░░░░░░░░░░░░░░░░░░░░░░�
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#120c24">
-<meta name="description" content="Small Windows programs by mariyaholic: MH Ticker, a taskbar price strip, and Yozora, Discord Rich Presence for music. Plus four libraries.">
+<meta name="description" content="Windows desktop programs, media triad, disk utilities, data viewers, and developer tools by mariyaholic: Yozora v0.2.9, Kirameki, Omoi, Tachyon v1.2.1, Arkos v0.2.0, MH Ticker v2.0.0, CSV/Parquet viewers, and dev tools.">
 <title>Programs | mariyaholic</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -56,31 +56,213 @@ for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els
   <a class="wordmark" href="index.html" aria-label="mariyaholic home">◆ mariyaholic-98</a>
   <nav class="site-nav" aria-label="Primary">
     <a href="works.html">Portfolio</a>
-    <a href="programs.html" aria-current="page">Programs</a>
-    <a href="docs/">Docs</a>
     <a href="papers/">Papers</a>
+    <a href="programs.html" aria-current="page">Programs</a>
+    <a href="cygnus-live.html" aria-label="Cygnus Live Observatory">Live</a>
     <a href="marketplace.html">Marketplace</a>
     <a href="gallery/">Gallery</a>
+    <a href="docs/">Docs</a>
     <a href="about.html">About</a>
     <a href="sitemap.html">Index</a>
   </nav>
   <span class="path" aria-hidden="true">A:\PROGRAMS&gt;</span>
 </header>
 <main id="main">
-<section class="page-hero page-hero--quiet wrap in-view win" data-win="PROGRAMS\README.TXT" data-anim><div class="reveal"><p class="eyebrow">Programs</p><h1>Windows <em>utilities</em></h1><p class="intro">Two small Windows apps I made for myself and put up for download, plus four archived libraries on GitHub.</p></div><div class="reveal delay-1"><figure class="ascii-art screen" role="img" aria-label="A DOS directory listing of A:\PROGRAMS: MH_TICKR.EXE, 954,880 bytes; YOZORA.EXE, 11,676,672 bytes; and a LIBS folder with four archived libraries.">
+<section class="page-hero page-hero--quiet wrap in-view win" data-win="PROGRAMS\README.TXT" data-anim>
+  <div class="reveal">
+    <p class="eyebrow">Programs · Four Suites</p>
+    <h1>Windows, data &amp; <em>dev tools</em></h1>
+    <p class="intro">Grouped into four clear suites: the <strong>Yozora / Kirameki / Omoi</strong> local media triad, the <strong>Tachyon / Arkos / Explorer</strong> disk and data suite, <strong>MH Ticker</strong> for the taskbar, and developer tooling.</p>
+    <p class="actions"><a class="primary-link" href="triad.html">Media Triad Page ↗</a><a class="inline-link" href="shimatsu.html">Disk &amp; Search Page ↗</a><a class="inline-link" href="#mh-ticker">MH Ticker</a><a class="inline-link" href="#libraries">Dev &amp; Libs</a></p>
+  </div>
+  <div class="reveal delay-1">
+    <figure class="ascii-art screen" role="img" aria-label="A DOS directory listing of A:\PROGRAMS grouped by suite: Media Triad (Yozora v0.2.9, Kirameki, Omoi), Disk and Search (Tachyon v1.2.1, Arkos v0.2.0, CSV/Parquet), Taskbar (MH Ticker v2.0.0), and Dev Tools.">
 <pre class="ascii" style="--cols:47" aria-hidden="true"><span class="gl"> Volume in drive A is MARIYAHOLIC</span>
 <span class="gl"> Directory of A:\PROGRAMS</span>
 
-<span class="lit">MH_TICKR EXE </span>     954,880  10-16-26  <span class="lbl"><!--ver:mh-ticker-->v2.0.0<!--/ver--></span>
-<span class="lit">YOZORA   EXE </span>  11,676,672  10-21-26  <span class="lbl"><!--ver:yozora-->v0.2.8<!--/ver--></span>
-<span class="lit">LIBS         </span>&lt;DIR&gt;         10-07-26  <span class="lbl">4 archived</span>
-<span class="gl">        2 file(s)    12,631,552 bytes</span>
+<span class="lit">TRIAD        </span>  &lt;DIR&gt;     <span class="lbl">3 apps</span>  <span class="st3">Yoz/Kir/Omoi</span>
+<span class="lit">DISK         </span>  &lt;DIR&gt;     <span class="lbl">4 apps</span>  <span class="st3">Tac/Ark/Data</span>
+<span class="lit">MH_TICKR EXE </span>  RELEASE   <span class="lbl"><!--ver:mh-ticker-->v2.0.0<!--/ver--></span>  <span class="st3">Rust taskbar</span>
+<span class="lit">YOZORA   EXE </span>  RELEASE   <span class="lbl"><!--ver:yozora-->v0.2.9<!--/ver--></span>  <span class="st3">Triad: RPC</span>
+<span class="lit">TACHYON  EXE </span>  RELEASE   <span class="lbl"><!--ver:tachyon-->v1.2.1<!--/ver--></span>  <span class="st3">NTFS search</span>
+<span class="lit">ARKOS    EXE </span>  RELEASE   <span class="lbl"><!--ver:arkos-->v0.2.0<!--/ver--></span>  <span class="st3">Disk treemap</span>
+<span class="lit">DEV          </span>  &lt;DIR&gt;     <span class="lbl">2 tools</span> <span class="st3">Uika/Sitekit</span>
+<span class="lit">LIBS         </span>  &lt;DIR&gt;     <span class="lbl">3 libs</span>  <span class="st3">archived Go</span>
 
 <span class="lbl">A:\PROGRAMS&gt; </span></pre>
-</figure></div></section>
+    </figure>
+  </div>
+</section>
+
+<div class="suite-bar wrap" id="suite-triad">
+  <div class="suite-bar__left">
+    <span class="suite-bar__num">SUITE 01</span>
+    <div><h2 class="suite-bar__title">Local Media Triad · Yozora, Kirameki &amp; Omoi</h2><p class="suite-bar__sub">Play natively in Direct2D + mpv, keep local SQLite watch history, and broadcast to Discord in ~10 MB RAM.</p></div>
+  </div>
+  <a class="suite-bar__link" href="triad.html">Full Triad Page ↗</a>
+</div>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\TRIAD.SYS" id="media-triad" aria-labelledby="triad-title">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <p class="eyebrow">Connected Stack · 0 Browser Engines · 24 Combined Themes</p>
+      <h2 id="triad-title">Omoi &rarr; Kirameki &rarr; <em>Yozora</em></h2>
+      <p>These three programs form a single local media pipeline for Windows. <strong>Omoi</strong> records user-initiated browse and playback history into a local SQLite catalogue; <strong>Kirameki</strong> reads Omoi history and plays YouTube via Direct2D + <code>mpv</code> (~340 MB RAM at 720p vs 1.2 GB in Edge); and <strong>Yozora</strong> watches Kirameki's <code>now-playing.json</code> and Windows media controls to update Discord Rich Presence over local IPC.</p>
+      <p class="actions"><a class="primary-link" href="triad.html">Explore the Media Triad <span aria-hidden="true">↗</span></a><a class="inline-link" href="triad.html#footprint">Memory benchmarks</a></p>
+    </div>
+    <figure class="ascii-art screen" role="img" aria-label="Text-mode architecture diagram of the local Windows media triad: Omoi local history catalogue connects to Kirameki Direct2D + mpv player, which writes now-playing.json to Yozora, which publishes to Discord IPC.">
+<pre class="ascii" style="--cols:46" aria-hidden="true"><span class="ax">┌────────────────────────────────────────────┐</span>
+<span class="ax">│</span> <span class="lit">LOCAL MEDIA TRIAD</span>   <span class="st3">0 browser engines</span>      <span class="ax">│</span>
+<span class="ax">├────────────────────────────────────────────┤</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="st2">OMOI</span>  <span class="st3">Rust</span>       <span class="ax">│</span>  <span class="gl">local history DB</span>    <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└────────┬─────────┘</span>  <span class="gl">5 themes · desktop</span>  <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">│</span> <span class="st3">history &amp; playback</span>             <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">v</span>                                <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="st1">KIRAMEKI</span> <span class="st3">Go+D2D</span>  <span class="ax">│</span>  <span class="gl">mpv + yt-dlp ~340MB</span> <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└────────┬─────────┘</span>  <span class="gl">7 themes · 480p cap</span> <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">│</span> <span class="lbl">now-playing.json</span>               <span class="ax">│</span>
+<span class="ax">│</span>           <span class="fit">v</span>                                <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">┌──────────────────┐</span>                      <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">│</span> <span class="gr">YOZORA</span>  <span class="st3">Go v0.2.9</span><span class="ax">│</span><span class="fit">──&gt;</span> <span class="lit">Discord local IPC</span> <span class="ax">│</span>
+<span class="ax">│</span>  <span class="ax">└──────────────────┘</span>    <span class="st3">12 themes · 10 MB</span> <span class="ax">│</span>
+<span class="ax">└────────────────────────────────────────────┘</span></pre>
+    </figure>
+  </div>
+  <ul class="captures" style="margin-top:20px">
+    <li><figure><img src="img/apps/yozora-banner.webp" width="960" height="390" alt="Yozora illustrated harbor banner with Discord Rich Presence card" loading="lazy"><figcaption><a href="triad.html#yozora">Yozora v0.2.9 · 12 themes</a> · <a href="https://mariyaholic.github.io/yozora/">GitHub Page ↗</a></figcaption></figure></li>
+    <li><figure><img src="img/apps/kirameki-banner.webp" width="960" height="390" alt="Kirameki banner highlighting 340 MB RAM 720p mpv playback" loading="lazy"><figcaption><a href="triad.html#kirameki">Kirameki · Direct2D + mpv</a> · <a href="https://mariyaholic.github.io/kirameki/">GitHub Page ↗</a></figcaption></figure></li>
+    <li><figure><img src="img/apps/omoi-history.webp" width="960" height="1139" alt="Omoi desktop local history catalogue screenshot" loading="lazy" style="aspect-ratio:960/390;object-fit:cover;object-position:top"><figcaption><a href="triad.html#omoi">Omoi · local history catalogue (5 themes)</a></figcaption></figure></li>
+  </ul>
+</section>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\YOZORA.EXE" id="yozora" aria-labelledby="yozora-title">
+  <div class="feature-grid feature-grid--reverse">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/98/yozora-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">Triad 1 of 3 · Go · Windows · <!--ver:yozora-->v0.2.9<!--/ver--> · MIT</p>
+      <h2 id="yozora-title">Yozora <em>music &amp; video status for Discord</em></h2>
+      <p>Reads Windows media controls and Kirameki's <code>now-playing.json</code> to publish the active track or video to Discord Rich Presence with album art, progress bar, and a Listen button (~10 MB RAM).</p>
+      <ul class="feature-list">
+        <li><strong>Sources</strong><span>Priority ordering across Spotify, Apple Music, YouTube Music, Kirameki, Twitch, and browsers.</span></li>
+        <li><strong>Themes</strong><span>12 built-in themes (including <code>mariyaholic-98</code>) in English and Japanese.</span></li>
+        <li><strong>Install</strong><span>Per-user <code>Yozora-Setup.exe</code> (no admin prompt), portable <code>Yozora.exe</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="text-link" href="https://github.com/mariyaholic/yozora/releases/latest/download/Yozora-Setup.exe">Download Yozora-Setup.exe <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://mariyaholic.github.io/yozora/">Site ↗</a><a class="inline-link" href="triad.html#yozora">Full showcase</a><a class="inline-link" href="https://github.com/mariyaholic/yozora">GitHub ↗</a></p>
+    </div>
+    <figure class="ascii-art screen" data-sketch="discord" role="img" aria-label="Animated text-mode sketch of a Yozora card on Discord: the source, album art, song title, artist and album, a progress bar, and the Listen and Yozora buttons.">
+<pre class="ascii" style="--cols:42" aria-hidden="true"><span class="gl">┌────────────────────────────────────────┐</span>
+<span class="gl">│</span><span class="gl"> LISTENING TO </span><span class="gl" data-k="src">SPOTIFY      </span>             <span class="gl">│</span>
+<span class="gl">│</span><span class="ax"> ┌──────┐  </span><span class="st1" data-k="title">Song title            </span>       <span class="gl">│</span>
+<span class="gl">│</span><span class="ax"> │</span><span class="ln" data-k="art1">░▒▓▓▒░</span><span class="ax">│  </span><span class="st2" data-k="artist">by the artist         </span>       <span class="gl">│</span>
+<span class="gl">│</span><span class="ax"> │</span><span class="ln" data-k="art2">▒▓██▓▒</span><span class="ax">│  </span><span class="st3" data-k="album">on the album          </span>       <span class="gl">│</span>
+<span class="gl">│</span><span class="ax"> └──────┘  </span><span class="st3" data-k="t0"> 1:12</span> <span class="fit" data-k="barA">━━━━</span><span class="ax" data-k="barB">─────────</span> <span class="st3" data-k="t1">3:40</span>     <span class="gl">│</span>
+<span class="gl">│</span>                                        <span class="gl">│</span>
+<span class="gl">│</span> <span class="lit" data-k="btn">[ Listen on Spotify ]    </span> <span class="lbl">[ Yozora ]</span>   <span class="gl">│</span>
+<span class="gl">└────────────────────────────────────────┘</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\KIRAMEKI_OMOI.DIR" id="kirameki-omoi" aria-labelledby="ko-title">
+  <div class="section-head"><div><p class="eyebrow">Triad 2 &amp; 3 of 3 · Playback &amp; Local Memory</p><h2 id="ko-title">Kirameki &amp; <em>Omoi</em></h2></div><p><a class="inline-link" href="triad.html">See full screenshots, themes &amp; architecture on triad.html ↗</a></p></div>
+  <div class="manifest">
+    <article id="kirameki">
+      <img class="app-icon" src="img/apps/kirameki-icon.png" width="64" height="64" alt="" style="width:48px;height:48px;margin-bottom:10px">
+      <h3>Kirameki <i class="tag tag--src">SOURCE</i></h3>
+      <p>Go + Direct2D + mpv + yt-dlp YouTube player for older laptops (~340 MB RAM at 720p, under 320 MB in Light Playback 480p). Seven themes, YouTube sign-in, Omoi history reading, and <code>now-playing.json</code> for Yozora.</p>
+      <p class="actions"><a class="inline-link" href="triad.html#kirameki">Showcase</a> · <a class="inline-link" href="https://mariyaholic.github.io/kirameki/">Site ↗</a> · <a class="inline-link" href="docs/kirameki/">Guide</a> · <a class="inline-link" href="https://github.com/mariyaholic/kirameki">GitHub ↗</a></p>
+    </article>
+    <article id="omoi">
+      <img class="app-icon" src="img/apps/omoi-icon.png" width="64" height="64" alt="" style="width:48px;height:48px;margin-bottom:10px">
+      <h3>Omoi <i class="tag tag--src">SOURCE</i></h3>
+      <p>Rust local browser-history and playback catalogue with standalone <code>omoi-desktop.exe</code> (no browser tabs, address bar, or console), five themes, fast search, tag editor, and direct history handoff to Kirameki. Apache-2.0.</p>
+      <p class="actions"><a class="inline-link" href="triad.html#omoi">Showcase</a> · <a class="inline-link" href="docs/omoi/">Guide</a> · <a class="inline-link" href="https://github.com/mariyaholic/omoi">GitHub ↗</a></p>
+    </article>
+  </div>
+  <ul class="captures captures--2" style="margin-top:18px">
+    <li><figure><img src="img/apps/kirameki-watch.webp" width="960" height="669" alt="Kirameki watch view in the msn-98 theme" loading="lazy"><figcaption>Kirameki · msn-98 watch view</figcaption></figure></li>
+    <li><figure><img src="img/apps/omoi-confluence.webp" width="960" height="1113" alt="Omoi desktop running in its Confluence theme" loading="lazy" style="aspect-ratio:960/669;object-fit:cover;object-position:top"><figcaption>Omoi · Confluence theme</figcaption></figure></li>
+  </ul>
+</section>
+
+<div class="suite-bar wrap" id="suite-disk">
+  <div class="suite-bar__left">
+    <span class="suite-bar__num">SUITE 02</span>
+    <div><h2 class="suite-bar__title">Disk, Search &amp; Explorer Suite · Tachyon, Arkos &amp; Data Viewers</h2><p class="suite-bar__sub">Read-only Rust tools for Windows drives and local tabular files with zero network telemetry.</p></div>
+  </div>
+  <a class="suite-bar__link" href="shimatsu.html">Full Disk Suite Page ↗</a>
+</div>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\TACHYON.EXE" id="tachyon" aria-labelledby="tachyon-title">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/tachyon-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">Rust · Windows x64 · <!--ver:tachyon-->v1.2.1<!--/ver--> · MIT</p>
+      <h2 id="tachyon-title">Tachyon <em>NTFS filename launcher</em></h2>
+      <p>Indexes file names directly from the Windows NTFS change journal and opens results from an as-you-type keyboard palette powered by SQLite FTS5 trigrams.</p>
+      <ul class="feature-list">
+        <li><strong>Index</strong><span>Tracks live USN journal updates with <code>tachyon-idx</code>; indexes filenames only.</span></li>
+        <li><strong>Privacy</strong><span>Zero network traffic unless update checks are explicitly enabled.</span></li>
+        <li><strong>Release</strong><span>Published <code>tachyon-1.2.1-windows-x64-setup.exe</code>, portable <code>.zip</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="text-link" href="https://github.com/mariyaholic/tachyon/releases/latest">Download Tachyon <span aria-hidden="true">↗</span></a><a class="inline-link" href="shimatsu.html#tachyon">Full showcase</a><a class="inline-link" href="docs/tachyon/">Guide</a><a class="inline-link" href="https://github.com/mariyaholic/tachyon">GitHub ↗</a></p>
+    </div>
+    <figure class="art-frame art-frame--banner"><img src="img/apps/tachyon-banner.webp" width="960" height="390" alt="Tachyon promotional banner showing NTFS filename search" loading="lazy"><figcaption>Tachyon <span>NTFS journal + SQLite FTS5 (click to inspect)</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\ARKOS.EXE" id="arkos" aria-labelledby="arkos-title">
+  <div class="feature-grid feature-grid--reverse">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/apps/arkos-icon.svg" width="96" height="96" alt="">
+      <p class="eyebrow">Rust · Windows x64 · <!--ver:arkos-->v0.2.0<!--/ver--> · Shimatsu suite</p>
+      <h2 id="arkos-title">Arkos <em>volume snapshot &amp; treemap</em></h2>
+      <p>Scans a Windows volume or folder once into a portable SQLite snapshot to query largest or oldest files, roll up folders, diff two snapshots, and export self-contained offline HTML treemaps.</p>
+      <ul class="feature-list">
+        <li><strong>Snapshots</strong><span>Compare two SQLite snapshots over time, inspect stats by extension and file age, or export CSV.</span></li>
+        <li><strong>Read-only</strong><span>Reads file metadata only, leaves scanned files untouched, and makes zero network calls.</span></li>
+        <li><strong>Release</strong><span>Ships <code>arkos-0.2.0-windows-x64-setup.exe</code>, portable <code>.zip</code>, standalone <code>arkos.exe</code>, and <code>SHA256SUMS.txt</code>.</span></li>
+      </ul>
+      <p class="actions"><a class="text-link" href="https://github.com/mariyaholic/arkos/releases/latest">Download Arkos <span aria-hidden="true">↗</span></a><a class="inline-link" href="shimatsu.html#arkos">Full showcase</a><a class="inline-link" href="https://github.com/mariyaholic/arkos">GitHub ↗</a></p>
+    </div>
+    <figure class="art-frame"><img src="img/apps/arkos-treemap.webp" width="960" height="692" alt="Arkos offline HTML treemap showing proportional disk usage by directory" loading="lazy"><figcaption>Arkos treemap <span>offline static HTML export (click to inspect)</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="section section--rule wrap win" data-win="PROGRAMS\DATA_VIEW.DIR" id="data-viewers" aria-labelledby="data-viewers-title">
+  <div class="section-head"><div><p class="eyebrow">Windows Explorer &amp; standalone inspectors · Rust</p><h2 id="data-viewers-title">CSV Viewer &amp; <em>Parquet Viewer</em></h2></div><p><a class="inline-link" href="shimatsu.html#viewers">Details on Disk &amp; Explorer page ↗</a></p></div>
+  <div class="manifest">
+    <article id="csv-viewer"><h3>CSV Viewer <i class="tag tag--src">SOURCE</i></h3><p>Rust read-only Windows Explorer preview and standalone CSV viewer with paged rows, literal search, and explicit parse and scan coverage reports. Apache-2.0. <a class="inline-link" href="docs/csv-viewer/">Guide</a> · <a class="inline-link" href="https://github.com/mariyaholic/csv-viewer">GitHub ↗</a></p></article>
+    <article id="parquet-viewer"><h3>Parquet Viewer <i class="tag tag--src">SOURCE</i></h3><p>Rust read-only Windows Explorer and standalone Parquet inspector displaying schema, row groups, paged rows, and bounded scan coverage. Apache-2.0. <a class="inline-link" href="docs/parquet-viewer/">Guide</a> · <a class="inline-link" href="https://github.com/mariyaholic/parquet-viewer">GitHub ↗</a></p></article>
+  </div>
+</section>
+
+<div class="suite-bar wrap" id="suite-taskbar">
+  <div class="suite-bar__left">
+    <span class="suite-bar__num">SUITE 03</span>
+    <div><h2 class="suite-bar__title">Taskbar Utilities · MH Ticker</h2><p class="suite-bar__sub">Plain Win32 + GDI taskbar strip with public CNBC quotes and ~5 MB RAM footprint.</p></div>
+  </div>
+  <a class="suite-bar__link" href="https://github.com/mariyaholic/mh-ticker/releases/latest">Download v2.0.0 ↗</a>
+</div>
+
 <section class="section section--rule wrap win" data-win="PROGRAMS\MH_TICKR.EXE" id="mh-ticker" aria-labelledby="mh-ticker-title">
-  <div class="feature-grid"><div class="feature-copy"><img class="app-icon" src="img/98/mh-ticker-icon.png" width="96" height="96" alt=""><p class="eyebrow">Rust · Windows 10 and up · <!--ver:mh-ticker-->v2.0.0<!--/ver--> · MIT</p><h2 id="mh-ticker-title">MH Ticker <em>taskbar price strip</em></h2><p>MH Ticker places a price strip in the empty space of the Windows taskbar. Selecting the strip opens the full panel, and minimising the panel returns to the strip.</p><ul class="feature-list"><li><strong>Prices</strong><span>Fetches public CNBC quotes with no account, API key, or subscription.</span></li><li><strong>Symbols</strong><span>Supports up to 12 of 23 symbols across metals, crypto, US futures, oil, gas, FX, yields, the VIX, and major indices.</span></li><li><strong>Footprint</strong><span>Uses about 5 MB of memory with plain Win32 and GDI, without a webview.</span></li><li><strong>Fullscreen</strong><span>Hides automatically when a game or video runs fullscreen.</span></li></ul><p class="actions"><a class="text-link" href="https://github.com/mariyaholic/mh-ticker/releases/latest">Download MH_Ticker.exe <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://github.com/mariyaholic/mh-ticker">Source on GitHub</a></p></div>
-  <figure class="ascii-art screen" data-sketch="ticker" role="img" aria-label="Animated text-mode sketch: the two-row price strip in the taskbar (gold, silver, bitcoin, the Dow, the S&amp;P 500 and the Nasdaq), and below it the panel card for gold with its price, day change, a sparkline of the last hour and how old the price is.">
+  <div class="feature-grid">
+    <div class="feature-copy">
+      <img class="app-icon" src="img/98/mh-ticker-icon.png" width="96" height="96" alt="">
+      <p class="eyebrow">Rust · Windows 10 and up · <!--ver:mh-ticker-->v2.0.0<!--/ver--> · MIT</p>
+      <h2 id="mh-ticker-title">MH Ticker <em>taskbar price strip</em></h2>
+      <p>MH Ticker places a price strip in the empty space of the Windows taskbar. Selecting the strip opens the full panel, and minimising the panel returns to the strip.</p>
+      <ul class="feature-list">
+        <li><strong>Prices</strong><span>Fetches public CNBC quotes with no account, API key, or subscription.</span></li>
+        <li><strong>Symbols</strong><span>Supports up to 12 of 23 symbols across metals, crypto, US futures, oil, gas, FX, yields, the VIX, and major indices.</span></li>
+        <li><strong>Footprint</strong><span>Uses about 5 MB of memory with plain Win32 and GDI, without a webview. Ships as standard <code>MH_Ticker.exe</code> and <code>MH_Ticker_Ultra.exe</code>.</span></li>
+        <li><strong>Fullscreen</strong><span>Hides automatically when a game or video runs fullscreen.</span></li>
+      </ul>
+      <p class="actions"><a class="text-link" href="https://github.com/mariyaholic/mh-ticker/releases/latest">Download MH_Ticker.exe <span aria-hidden="true">↗</span></a><a class="inline-link" href="docs/mh-ticker/">Guide</a><a class="inline-link" href="https://github.com/mariyaholic/mh-ticker">Source on GitHub</a></p>
+    </div>
+    <figure class="ascii-art screen" data-sketch="ticker" role="img" aria-label="Animated text-mode sketch: the two-row price strip in the taskbar (gold, silver, bitcoin, the Dow, the S&amp;P 500 and the Nasdaq), and below it the panel card for gold with its price, day change, a sparkline of the last hour and how old the price is.">
 <pre class="ascii" style="--cols:58" aria-hidden="true"><span class="mw"> ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁</span>
   <span class="st2">XAU </span><span class="st1" data-q="XAU">4,153.73</span>   <span class="st2">BTC </span><span class="st1" data-q="BTC">81,219</span>   <span class="st2">S&amp;P </span><span class="st1" data-q="SPX">7,743.75</span><span class="fs">        ^  </span><span class="fs" data-k="clock">21:04</span>
   <span class="st2">XAG </span><span class="st1" data-q="XAG">   56.590</span>  <span class="st2">DOW </span><span class="st1" data-q="DOW">52,048</span>   <span class="st2">NAS </span><span class="st1" data-q="NAS">29,801.50</span>  <span class="gr" data-k="live">*</span>
@@ -93,34 +275,21 @@ for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els
 <span class="ax">│</span> <span class="fit" data-k="spark">▂▂▃▃▂▃▄▄▅▄▅▆▅▆▆▇▆▇▇█▇▇█</span><span class="st3">  the last hour</span>     <span class="ax">│</span>
 <span class="ax">│</span><span class="st3"> CNBC · </span><span class="st3" data-k="age"> 0s old</span>                             <span class="ax">│</span>
 <span class="ax">└────────────────────────────────────────────┘</span></pre>
-</figure></div>
+    </figure>
+  </div>
 </section>
-<section class="section section--rule wrap win" data-win="PROGRAMS\YOZORA.EXE" id="yozora" aria-labelledby="yozora-title">
-  <div class="feature-grid feature-grid--reverse"><div class="feature-copy"><img class="app-icon" src="img/98/yozora-icon.png" width="96" height="96" alt=""><p class="eyebrow">Go · Windows · <!--ver:yozora-->v0.2.8<!--/ver--> · MIT</p><h2 id="yozora-title">Yozora <em>music status for Discord</em></h2><p>Yozora reads Windows media controls and publishes the active track to Discord Rich Presence with album art and a Listen button. It uses about 10 MB of memory.</p><ul class="feature-list"><li><strong>Sources</strong><span>Lets you set priority order across Spotify, Apple Music, YouTube Music, browsers, and other players.</span></li><li><strong>Discord</strong><span>Connects to the desktop app over its local IPC pipe with no client secret.</span></li><li><strong>Install</strong><span>Includes a per-user installer that runs without an admin prompt, plus a portable .exe.</span></li><li><strong>Panel</strong><span>Provides a small control panel for source priority that closes to the system tray.</span></li></ul><p class="actions"><a class="text-link" href="https://github.com/mariyaholic/yozora/releases/latest/download/Yozora-Setup.exe">Download Yozora-Setup.exe <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://github.com/mariyaholic/yozora">Source on GitHub</a></p></div>
-  <figure class="ascii-art screen" data-sketch="discord" role="img" aria-label="Animated text-mode sketch of a Yozora card on Discord: the source, album art, song title, artist and album, a progress bar, and the Listen and Yozora buttons. It plays three made-up songs from Spotify, Apple Music and YouTube Music in turn.">
-<pre class="ascii" style="--cols:42" aria-hidden="true"><span class="gl">┌────────────────────────────────────────┐</span>
-<span class="gl">│</span><span class="gl"> LISTENING TO </span><span class="gl" data-k="src">SPOTIFY      </span>             <span class="gl">│</span>
-<span class="gl">│</span><span class="ax"> ┌──────┐  </span><span class="st1" data-k="title">Song title            </span>       <span class="gl">│</span>
-<span class="gl">│</span><span class="ax"> │</span><span class="ln" data-k="art1">░▒▓▓▒░</span><span class="ax">│  </span><span class="st2" data-k="artist">by the artist         </span>       <span class="gl">│</span>
-<span class="gl">│</span><span class="ax"> │</span><span class="ln" data-k="art2">▒▓██▓▒</span><span class="ax">│  </span><span class="st3" data-k="album">on the album          </span>       <span class="gl">│</span>
-<span class="gl">│</span><span class="ax"> └──────┘  </span><span class="st3" data-k="t0"> 1:12</span> <span class="fit" data-k="barA">━━━━</span><span class="ax" data-k="barB">─────────</span> <span class="st3" data-k="t1">3:40</span>     <span class="gl">│</span>
-<span class="gl">│</span>                                        <span class="gl">│</span>
-<span class="gl">│</span> <span class="lit" data-k="btn">[ Listen on Spotify ]    </span> <span class="lbl">[ Yozora ]</span>   <span class="gl">│</span>
-<span class="gl">└────────────────────────────────────────┘</span></pre>
-</figure></div>
-</section>
-<section class="section section--tight wrap win" data-win="PROGRAMS\LIBS" id="libraries" aria-labelledby="libraries-title">
-  <div class="section-head"><div><p class="eyebrow">Libraries</p><h2 id="libraries-title">Archived <em>libraries</em></h2></div><p>Four small modules split out of Yozora and an older site, now archived on GitHub.</p></div>
-  <figure class="ascii-art screen libs-tree" role="img" aria-label="A folder tree: discordipc, nowplaying and winutil were split out of Yozora; sitekit was split out of an older site.">
-<pre class="ascii" style="--cols:35" aria-hidden="true"><span class="gl">A:\PROGRAMS\LIBS</span>
-<span class="ax">├─ </span><span class="lit">YOZORA.EXE</span><span class="st3">   split out of it:</span>
-<span class="ax">│   ├─ </span><span class="lbl">discordipc</span>
-<span class="ax">│   ├─ </span><span class="lbl">nowplaying</span>
-<span class="ax">│   └─ </span><span class="lbl">winutil</span>
-<span class="ax">└─ </span><span class="lit">an older site</span><span class="st3">   split out of it:</span>
-<span class="ax">    └─ </span><span class="lbl">sitekit</span></pre>
-</figure>
-  <ul class="link-index link-index--compact"><li><a href="https://github.com/mariyaholic/discordipc">discordipc ↗</a><span>Go · Discord Rich Presence over the local pipe with no SDK or cgo</span></li><li><a href="https://github.com/mariyaholic/nowplaying">nowplaying ↗</a><span>Go · Windows media controls reader using the standard library</span></li><li><a href="https://github.com/mariyaholic/winutil">winutil ↗</a><span>Go · tray icons, Credential Manager, autostart, and single-instance helpers</span></li><li><a href="https://github.com/mariyaholic/sitekit">sitekit ↗</a><span>Node and Python · static page builder from a JSON catalog with browser checks</span></li></ul>
+
+<div class="suite-bar wrap" id="suite-dev">
+  <div class="suite-bar__left">
+    <span class="suite-bar__num">SUITE 04</span>
+    <div><h2 class="suite-bar__title">Developer Tooling &amp; Archived Go Libraries</h2><p class="suite-bar__sub">Agent governance, catalog-driven static builds, and Go modules split out of Yozora.</p></div>
+  </div>
+  <a class="suite-bar__link" href="works.html#uika">Uika Overview ↗</a>
+</div>
+
+<section class="section section--tight wrap win" data-win="PROGRAMS\DEV_LIBS.LST" id="libraries" aria-labelledby="libraries-title">
+  <div class="section-head"><div><p class="eyebrow">Developer tools &amp; archived libraries</p><h2 id="libraries-title">Dev tools &amp; <em>Go libraries</em></h2></div><p>Active developer tooling (<a class="inline-link" href="works.html#uika">Uika 0.1.1 preview</a> and Sitekit) plus three archived Go modules split out of Yozora.</p></div>
+  <ul class="link-index link-index--compact"><li id="sitekit"><a href="docs/sitekit/">Sitekit</a><span>Node 22 &amp; Python 3.13 · Zero-dependency catalog-driven static-page generator with browser audit gate · Apache-2.0 · <a href="https://github.com/mariyaholic/sitekit">GitHub ↗</a> <i class="tag tag--src">SOURCE</i></span></li><li><a href="https://github.com/mariyaholic/discordipc">discordipc ↗</a><span>Go · Discord Rich Presence over the local pipe with no SDK or cgo <i class="tag tag--arch">ARCHIVED</i></span></li><li><a href="https://github.com/mariyaholic/nowplaying">nowplaying ↗</a><span>Go · Windows media controls reader using the standard library <i class="tag tag--arch">ARCHIVED</i></span></li><li><a href="https://github.com/mariyaholic/winutil">winutil ↗</a><span>Go · tray icons, Credential Manager, autostart, and single-instance helpers <i class="tag tag--arch">ARCHIVED</i></span></li></ul>
   <p class="more">This site's source is on GitHub at <a href="https://github.com/mariyaholic/mariyaholic.github.io">mariyaholic.github.io</a>.</p>
 </section>
 </main>

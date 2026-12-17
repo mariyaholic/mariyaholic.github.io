@@ -21,7 +21,7 @@ _____|░░░░░░░░░░░░░░░░░░░░░░░░�
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#120c24">
-<meta name="description" content="My portfolio: an astronomy project, dev tools, research and a music interface.">
+<meta name="description" content="My portfolio: Lean 4 formal proofs, astronomy data forensics, agent estate tooling, market research, and screenprint galleries.">
 <title>Portfolio | mariyaholic</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -56,18 +56,36 @@ for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els
   <a class="wordmark" href="index.html" aria-label="mariyaholic home">◆ mariyaholic-98</a>
   <nav class="site-nav" aria-label="Primary">
     <a href="works.html" aria-current="page">Portfolio</a>
-    <a href="programs.html">Programs</a>
-    <a href="docs/">Docs</a>
     <a href="papers/">Papers</a>
+    <a href="programs.html">Programs</a>
+    <a href="cygnus-live.html" aria-label="Cygnus Live Observatory">Live</a>
     <a href="marketplace.html">Marketplace</a>
     <a href="gallery/">Gallery</a>
+    <a href="docs/">Docs</a>
     <a href="about.html">About</a>
     <a href="sitemap.html">Index</a>
   </nav>
   <span class="path" aria-hidden="true">A:\WORKS&gt;</span>
 </header>
 <main id="main">
-<section class="page-hero page-hero--quiet wrap in-view win" data-win="WORKS\README.TXT" data-anim><div class="reveal"><p class="eyebrow">Portfolio</p><h1>Current <em>projects</em></h1><p class="intro">Welcome to the project shelf! Here's everything I'm having fun building across astronomy, dev tools, market research, and screenprints.</p></div><div class="reveal delay-1"><p class="hero-note">Desktop apps live on <a class="inline-link" href="programs.html">Programs</a>, and games are over in <a class="inline-link" href="marketplace.html">Marketplace</a>.</p></div></section>
+<section class="page-hero page-hero--quiet wrap in-view win" data-win="WORKS\README.TXT" data-anim><div class="reveal"><p class="eyebrow">Portfolio</p><h1>Current <em>projects</em></h1><p class="intro">Welcome to the project shelf! Here's everything I'm building across Lean 4 formal proofs, astronomy data forensics, agent estate tooling, market research, and screenprints.</p></div><div class="reveal delay-1"><p class="hero-note">Windows desktop apps and viewers live on <a class="inline-link" href="programs.html">Programs</a>, and games are over in <a class="inline-link" href="marketplace.html">Marketplace</a>.</p></div></section>
+<section class="section section--rule wrap win" data-win="WORKS\PAPERS.TEX" id="lean-proofs" aria-labelledby="lean-proofs-title">
+  <div class="feature-grid"><div class="feature-copy"><p class="eyebrow">Formal Mathematics · Lean 4 v4.35.0 · Zenodo</p><h2 id="lean-proofs-title">Lean 4 proofs &amp; <em>preprints</em></h2><p>Kernel-verified Lean 4 proofs, finite certificates, Mathlib statement bridges, and seven companion preprints (six with Zenodo DOIs) referenced by submissions to <code>google-deepmind/formal-conjectures</code>.</p><ul class="feature-list"><li><strong>Kernel-only</strong><span>Every standalone package builds with zero external dependencies and depends only on standard Lean 4 kernel axioms, with zero <code>sorry</code>, <code>axiom</code>, <code>native_decide</code>, or <code>unsafe</code> escapes.</span></li><li><strong>Preprints</strong><span>Seven companion papers archived locally under <code>papers/</code>, six published on Zenodo.</span></li><li><strong>Open proofs</strong><span>Full source and verification harnesses live in <code>mariyaholic/lean-fc-proofs</code>.</span></li></ul><p class="actions"><a class="text-link" href="papers/">Open Papers <span aria-hidden="true">↗</span></a><a class="inline-link" href="https://github.com/mariyaholic/lean-fc-proofs">lean-fc-proofs on GitHub ↗</a></p></div>
+  <figure class="ascii-art screen" role="img" aria-label="Text-mode Lean 4 kernel verification report for four standalone packages: OEIS A089676 Cubic Acute Sets, OEIS A245211, Tao Optimization Constant 1a, and Open Quantum Problem 13 MUB.">
+<pre class="ascii" style="--cols:48" aria-hidden="true"><span class="ax">┌──────────────────────────────────────────────┐</span>
+<span class="ax">│</span> <span class="lit">LEAN 4 KERNEL CHECK</span>   <span class="st3">leanprover/lean4:v4.35</span> <span class="ax">│</span>
+<span class="ax">├──────────────────────────────────────────────┤</span>
+<span class="ax">│</span> <span class="gr">PASS</span> <span class="st1">cubic-acute-sets</span>  <span class="st3">OEIS A089676 (I-III)</span>  <span class="ax">│</span>
+<span class="ax">│</span> <span class="gr">PASS</span> <span class="st1">oeis-a245211</span>      <span class="st3">divisor-sum cert</span>      <span class="ax">│</span>
+<span class="ax">│</span> <span class="gr">PASS</span> <span class="st1">sidon-c1a</span>         <span class="st3">Tao constant C1a</span>      <span class="ax">│</span>
+<span class="ax">│</span> <span class="gr">PASS</span> <span class="st1">mub-phase-certify</span> <span class="st3">Open Quantum Prob 13</span>  <span class="ax">│</span>
+<span class="ax">├──────────────────────────────────────────────┤</span>
+<span class="ax">│</span> <span class="gl">axioms: {propext, Classical.choice, Quot}</span>    <span class="ax">│</span>
+<span class="ax">│</span> <span class="gl">sorry: 0 · native_decide: 0 · unsafe: 0</span>      <span class="ax">│</span>
+<span class="ax">└──────────────────────────────────────────────┘</span></pre>
+</figure></div>
+  <div class="manifest manifest--after"><article><h3>OEIS A089676</h3><p>Cubic acute sets Parts I, II, and III (<a class="inline-link" href="https://doi.org/10.5281/zenodo.24210870">doi:10.5281/zenodo.24210870</a>).</p></article><article><h3>OEIS A245211</h3><p>Formalized divisor-sum bounds and standalone certificate in <code>lean/oeis-a245211/</code>.</p></article><article><h3>Sidon C1a</h3><p>Tao Optimization Constant 1a autoconvolution certificate in <code>lean/sidon-c1a/</code>.</p></article><article><h3>Quantum MUB 13</h3><p>Open Quantum Problem 13 mutually unbiased bases phase certificate in <code>lean/mub-phase-certify/</code>.</p></article></div>
+</section>
 <section class="section section--rule wrap win" data-win="WORKS\AD_ASTRA.SKY" id="ad-astra" aria-labelledby="ad-astra-title">
   <figure class="ascii-art ascii-art--hdr screen" role="img" aria-label="A transit light curve, phase-folded: brightness dips while a planet crosses its star. An illustrative shape, not data from a lead.">
 <pre class="ascii" style="--cols:64" aria-hidden="true">
@@ -86,11 +104,11 @@ for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els
       <span class="ax">└─────────────────────────────────────────────────────────</span>
         <span class="gl">phase  −0.1</span>               <span class="gl">0</span>                      <span class="gl">+0.1</span></pre>
 </figure>
-  <div class="feature-grid"><div class="feature-copy"><p class="eyebrow">Astronomy · Ad Astra / Cygnus</p><h2 id="ad-astra-title">Ad Astra and <em>Cygnus Sky</em></h2><p>I love digging through public sky archives for signals standard pipelines miss, then putting every lead through its paces before keeping it.</p><ul class="feature-list"><li><strong>Archive</strong><span>Pulls from TESS, Kepler, Gaia, WISE, ZTF, and the Legacy Surveys, with source notes on every entry.</span></li><li><strong>Open leads</strong><span>TOI-224, TOI-2666, and TOI-3500 are still open and up for verification.</span></li><li><strong>Retractions</strong><span>Sixty-five earlier leads didn't hold up, and all of their rejection notes stay right here on the site.</span></li></ul><a class="text-link" href="https://cygnus-sky.pages.dev">Open Cygnus Sky <span aria-hidden="true">↗</span></a></div>
+  <div class="feature-grid"><div class="feature-copy"><p class="eyebrow">Astronomy · Ad Astra / Cygnus</p><h2 id="ad-astra-title">Ad Astra and <em>Cygnus Sky</em></h2><p>I love digging through public sky archives for signals standard pipelines miss, then putting every lead through its paces before keeping it.</p><ul class="feature-list"><li><strong>Archive</strong><span>Pulls from TESS, Kepler, Gaia, WISE, ZTF, and the Legacy Surveys, with source notes on every entry.</span></li><li><strong>Open leads</strong><span>TOI-224, TOI-2666, and TOI-3500 are still open and up for verification.</span></li><li><strong>Retractions</strong><span>Sixty-five earlier leads didn't hold up, and all of their rejection notes stay right here on the site.</span></li></ul><p class="actions"><a class="text-link" href="https://cygnus-sky.pages.dev">Open Cygnus Sky <span aria-hidden="true">↗</span></a><a class="inline-link" href="cygnus-live.html">Live Observatory</a><a class="inline-link" href="https://github.com/mariyaholic/ad_astra">GitHub ↗</a></p></div>
   <figure class="art-frame"><img src="img/98/cygnus.png" width="1120" height="700" alt="Dark sky map of Project Cygnus filtered to the active, unverified leads: TOI-2666.01 and TOI-224.01 circled in gold against faint stars, the Milky Way and grid lines, with TOI-3500.02 in the lead list." fetchpriority="high"><figcaption>Cygnus Sky <span>filtered view</span></figcaption></figure></div>
 </section>
 <section class="section section--rule wrap win" data-win="WORKS\UIKA.SYS" id="uika" aria-labelledby="uika-title">
-  <div class="feature-grid feature-grid--reverse"><div class="feature-copy"><p class="eyebrow">Tools · Uika</p><h2 id="uika-title">Uika <em>workspace tools</em></h2><p>Uika keeps all my coding agent rules, skills, and hand-offs tidy and in sync across repos from one place.</p><ul class="feature-list"><li><strong>Manual</strong><span>Working agreements and session notes for both people and agents.</span></li><li><strong>Contract</strong><span>Machine-readable rules in a structured file that scripts can check automatically.</span></li><li><strong>Decisions</strong><span>Architecture Decision Records (ADRs) so I can always look up why past choices were made.</span></li></ul><p class="small-copy">Up on npm as <code>@mariyaholic/uika</code>! The screenshot shows the manual itself. <a class="inline-link" href="docs/uika-public/">Read the Uika guide</a>.</p></div>
+  <div class="feature-grid feature-grid--reverse"><div class="feature-copy"><p class="eyebrow">Tools · Uika</p><h2 id="uika-title">Uika <em>workspace tools</em></h2><p>Uika keeps all my coding agent rules, skills, and hand-offs tidy and in sync across repos from one place.</p><ul class="feature-list"><li><strong>Manual</strong><span>Working agreements and session notes for both people and agents.</span></li><li><strong>Contract</strong><span>Machine-readable rules in a structured file that scripts can check automatically.</span></li><li><strong>Decisions</strong><span>Architecture Decision Records (ADRs) so I can always look up why past choices were made.</span></li></ul><p class="small-copy">Published on npm as <code>@mariyaholic/uika</code> (<code>0.1.1 preview</code>, Node 22+). <a class="inline-link" href="docs/uika-public/">Read the Uika guide</a> · <a class="inline-link" href="https://github.com/mariyaholic/uika-public">Source on GitHub ↗</a></p></div>
   <figure class="art-frame"><img src="img/98/uika.png" width="960" height="600" alt="The Uika estate manual in its Doloris theme" loading="lazy"><figcaption>Uika <span>the manual</span></figcaption></figure></div>
 </section>
 <section class="section section--rule wrap win" data-win="WORKS\TICKATLS.DAT" id="tickatlas" aria-labelledby="tickatlas-title">
@@ -113,7 +131,7 @@ for(i=0;i<els.length;i++)if(!els[i].classList.contains('in-view'))io.observe(els
 </section>
 <section class="section section--rule section--tight wrap win" data-win="WORKS\MORE.LST" id="more" aria-labelledby="more-title">
   <div class="section-head"><div><p class="eyebrow">More</p><h2 id="more-title">Programs and drafts</h2></div></div>
-  <ul class="link-index"><li><a href="programs.html">Programs</a><span>MH Ticker, Yozora, and four archived libraries</span></li><li><b>Drafts</b><span><a href="method.html">Method</a>, <a href="efficiency.html">Efficiency</a>, <a href="privacy.html">Privacy</a>, <a href="evidence.html">Evidence</a></span></li></ul>
+  <ul class="link-index"><li><a href="triad.html">Media Triad (Yozora · Kirameki · Omoi)</a><span>Dedicated showcase: Omoi local history feeds Kirameki's Direct2D + mpv player, which streams <code>now-playing.json</code> to Yozora for Discord RPC</span></li><li><a href="shimatsu.html">Disk, Search &amp; Explorer Suite</a><span>Dedicated showcase: Tachyon v1.2.1 NTFS launcher, Arkos v0.2.0 volume snapshots &amp; treemap, CSV Viewer, and Parquet Viewer</span></li><li><a href="programs.html">All Programs</a><span>Four suites across Windows desktop utilities, data viewers, and developer tools</span></li><li><a href="marketplace.html">Games &amp; Marketplace</a><span>Starfire Hearth (playable web build), 13 Arcade games, and 4 MetaTrader 5 tools</span></li><li><a href="papers/">Papers</a><span>Seven Lean 4 formal-verification preprints (six with Zenodo DOIs) and <code>lean-fc-proofs</code></span></li><li><b>Drafts</b><span><a href="method.html">Method</a>, <a href="efficiency.html">Efficiency</a>, <a href="privacy.html">Privacy</a>, <a href="evidence.html">Evidence</a></span></li></ul>
 </section>
 </main>
 <footer class="footer">
