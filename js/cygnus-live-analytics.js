@@ -272,7 +272,7 @@ const DISPOSITION_LABELS = {
   gap_artifact: 'Orbit-gap artifact', variability: 'Stellar variability', scattered_light: 'Scattered light',
   closed_no_defining_event: 'No defining event', closed_brightening_artifact: 'Measured brightening',
   closed_failed_localization: 'Off-target localization', closed_known_ephemeris: 'Known transit ephemeris',
-  closed_artifact_guard: 'Discovery artifact', closed_nonpositive_depth: 'Nonpositive depth', closed_below_detection_floor: 'Below detection floor', prf_blend: 'PRF blend', promoted_t3: 'Promoted to T3', archival_ceiling: 'Archival ceiling',
+  closed_artifact_guard: 'Discovery artifact', closed_nonpositive_depth: 'Nonpositive depth', closed_below_detection_floor: 'Below detection floor', prf_blend: 'PRF blend', promoted_t3: 'Promoted to T3', promoted_t3_weekly: 'Promoted to T3 (weekly rank)', archival_ceiling: 'Archival ceiling',
   t2_archival_ceiling: 'Archival ceiling', t2_held_inconclusive: 'Held inconclusive',
 };
 

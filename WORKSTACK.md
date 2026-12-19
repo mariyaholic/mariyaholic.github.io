@@ -1,5 +1,14 @@
 # Workstack
 
+## Weekly Rank T3 Label (mirror)
+
+From→To: claude.impl → claude.review
+Done: Mirrored ad_astra's `promoted_t3_weekly` outcome label and colour in the live viewer and added `docs/T3_WEEKLY_PROMOTION.md` to the ad_astra guide's reading list. No new SIM incident.
+Next: Merge after the ad_astra PR, so the guide link resolves.
+Files: `js/cygnus-live-diagrams.js`, `js/cygnus-live-analytics.js`, `css/cygnus-live.css`, `docs/ad_astra/index.html`.
+Verify: `node --check` on both JS files; ad_astra `node --test tests/js/*.test.mjs` covers the same label code.
+Blockers: none.
+
 ## Live Viewer Opens on T1 to T3 (mirror)
 
 From→To: claude.impl → claude.review
