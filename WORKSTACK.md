@@ -11,16 +11,16 @@ Blockers: none.
 
 ## Open
 
-- Owner review of the local `mariyaholic-98` UI/UX + Master Portfolio Sitemap prototype on `feat/modern-ui-prototype` (`http://127.0.0.1:8080/`).
+- Owner review of `feat/project-site-links` (Astra-coordinated linking of all six live repo GitHub Pages sites: `arkos`, `tachyon`, `mh-ticker`, `yozora`, `kirameki`, `starfire_hearth_v2`).
 - Mirror `cygnus-live-analytics.js` T2 triage v5 disposition label (`closed_nonpositive_depth` -> `Nonpositive depth`) on `feat/t2-triage-v5-analytics` (base `main`).
 - Owner review of `proposals/starfire-hearth-refresh/` remains open from PR #9.
 
 ```text
 From→To: gemini.impl → gemini.review   model: gemini
-Done: Built the PC-9821 Workstation UI/UX, Master Portfolio Sitemap, Edge compatibility fixes, GitHub refresh, and dedicated suite showcase pages (`triad.html` for Yozora v0.2.9 / Kirameki / Omoi and `shimatsu.html` for Tachyon v1.2.1 / Arkos v0.2.0 / CSV & Parquet viewers) with 15 optimized real app graphics (`img/apps/`, 408.7 KB total), four `.suite-bar` suite demarcations on `programs.html`, Lean 4 proofs (`lean-fc-proofs`) on `works.html`, and synced nav/index/launcher routes.
-Next: Owner review of `http://127.0.0.1:8080/` (`index.html`, `programs.html`, `triad.html`, `shimatsu.html`, `works.html`, `sitemap.html`) and decision to commit on `feat/modern-ui-prototype`.
-Files: css/site.css, js/site.js, index.html, sitemap.html, programs.html, triad.html, shimatsu.html, works.html, hearth.html, arcade.html, marketplace.html, about.html, taste.html, usage.html, method.html, efficiency.html, privacy.html, evidence.html, 404.html, gallery/assets/index-B-7p5Tma.js, img/apps/*, WORKSTACK.md
-Verify: `node --check js/site.js`; `git diff --check`; internal link/image/fragment check across all 18 root HTML pages (0 broken); `uika.cmd session check`; headless Edge & Chromium checks across `375px` to `1536px` with 0 console errors, 0 HTTP >= 400, 0 horizontal overflow, and all 30 rendered images loaded; no new SIM incident
+Done: Coordinated with Astra (`gpt-6.2-astra`) and implemented unified GitHub Pages links for all six live repo sites (`arkos`, `tachyon`, `mh-ticker`, `yozora`, `kirameki`, `starfire_hearth_v2`) across root showcase pages, banner captions, `sitemap.html`, `marketplace.html`, `docs/index.html`, five `docs/<project>/index.html` guides, and the `/` command launcher in `js/site.js`, using consistent `Product page ↗` / `Play ↗` / `Releases ↗` / `Guide` / `GitHub ↗` labels and accessible names.
+Next: Push `feat/project-site-links` and open a PR to `main` on owner approval.
+Files: index.html, programs.html, triad.html, shimatsu.html, hearth.html, marketplace.html, sitemap.html, js/site.js, docs/index.html, docs/yozora/index.html, docs/kirameki/index.html, docs/mh-ticker/index.html, docs/tachyon/index.html, docs/starfire_hearth_v2/index.html, WORKSTACK.md
+Verify: `node --check js/site.js`; `git diff --check`; internal link/image/fragment check across all 18 root HTML pages and 6 updated docs pages (0 broken); verified all 6 GitHub Pages URLs present and HTTP 200; `uika.cmd session check`; no new SIM incident
 Blockers: none
 ```
 
